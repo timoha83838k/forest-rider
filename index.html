@@ -41,23 +41,25 @@
         let player = {
             x: 0,
             y: 0,
-            angle: 0, // 0 = смотрит вверх
+            angle: 0,
             speed: 0,
             maxSpeed: 6.5,
             width: 30,
             height: 60,
             radius: 20,
-            lean: 0, // Наклон мотоцикла в повороте
-            turnSpeed: 0 // Текущая скорость поворота
+            lean: 0,
+            turnSpeed: 0
         };
 
         // --- КАМЕРА ---
         let camera = {
             x: 0,
             y: 0,
+            angle: 0, // Угол поворота камеры
             zoom: 1.0,
             tilt: 0.65, // Наклон мира
-            yOffset: -100 // Камера чуть выше мотоцикла (смотрим вперед)
+            yOffset: -120, // Смещение камеры вперед (вверх по экрану)
+            smoothness: 0.05 // Плавность следования (чем меньше, тем плавнее)
         };
 
         // --- ДЖОЙСТИК ---
@@ -167,21 +169,17 @@
         }
 
         function update() {
-            // 1. Плавное управление поворотом (чтобы не крутился как юла)
+            // 1. Поворот мотоцикла
             let targetTurnSpeed = 0;
             if (joystick.active) {
                 let dx = joystick.knobX;
-                // Если джойстик отклонен в сторону, задаем целевую скорость поворота
                 if (Math.abs(dx) > 15) {
                     targetTurnSpeed = (dx / joystick.maxDistance) * 0.06;
                 }
             }
             
-            // Плавно интерполируем текущую скорость поворота к целевой
             player.turnSpeed += (targetTurnSpeed - player.turnSpeed) * 0.1;
             player.angle += player.turnSpeed;
-
-            // Наклон мотоцикла для красоты (зависит от скорости поворота)
             player.lean = player.turnSpeed * 3;
 
             // 2. Газ / Тормоз
@@ -192,16 +190,14 @@
                 } else if (dy > 15) {
                     player.speed = -player.maxSpeed * (dy / joystick.maxDistance) * 0.5;
                 } else {
-                    // Если джойстик по центру по вертикали, но нажат — плавно тормозим
                     player.speed *= 0.95;
                 }
             } else {
-                // Если отпустили — плавно тормозим
                 player.speed *= 0.92;
                 if (Math.abs(player.speed) < 0.1) player.speed = 0;
             }
 
-            // 3. Движение с проверкой столкновений
+            // 3. Движение
             let nextX = player.x + Math.cos(player.angle - Math.PI / 2) * player.speed;
             let nextY = player.y + Math.sin(player.angle - Math.PI / 2) * player.speed;
 
@@ -221,13 +217,22 @@
             for (let track of world.tracks) track.alpha -= 0.003;
             world.tracks = world.tracks.filter(t => t.alpha > 0);
 
-            // 4. ЖЕСТКАЯ КАМЕРА (следует за игроком, но чуть смещена)
-            // Камера всегда смотрит на X игрока, чтобы он не уезжал вбок
-            camera.x = player.x; 
+            // 4. УМНАЯ КАМЕРА (с инерцией и поворотом)
             
-            // По Y смещаем камеру вверх на фиксированное значение, 
-            // чтобы видеть, что впереди, но мотоцикл всегда внизу экрана
-            camera.y = player.y + camera.yOffset;
+            // Камера плавно поворачивается за мотоциклом
+            let angleDiff = player.angle - camera.angle;
+            // Нормализуем разницу углов
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+            camera.angle += angleDiff * camera.smoothness;
+
+            // Целевая позиция камеры (впереди мотоцикла)
+            let targetX = player.x + Math.cos(player.angle - Math.PI / 2) * (-camera.yOffset);
+            let targetY = player.y + Math.sin(player.angle - Math.PI / 2) * (-camera.yOffset);
+
+            // Плавно перемещаем камеру к целевой позиции
+            camera.x += (targetX - camera.x) * camera.smoothness;
+            camera.y += (targetY - camera.y) * camera.smoothness;
         }
 
         // --- ОТРИСОВКА ---
@@ -237,11 +242,20 @@
 
             ctx.save();
             
-            // Наклонная камера
+            // 1. Перемещаем в центр экрана
             ctx.translate(canvas.width / 2, canvas.height / 2);
+            
+            // 2. Применяем наклон (сплющивание по Y)
             ctx.scale(camera.zoom, camera.zoom * camera.tilt); 
+            
+            // 3. Поворачиваем мир вокруг камеры
+            ctx.rotate(-camera.angle);
+            
+            // 4. Сдвигаем мир так, чтобы камера была в центре
             ctx.translate(-camera.x, -camera.y);
 
+            // --- Отрисовка мира ---
+            
             // Следы
             for (let track of world.tracks) {
                 ctx.beginPath();
@@ -288,11 +302,14 @@
                 }
             }
 
-            // Мотоцикл
+            // Мотоцикл (рисуется относительно своего центра, без поворота мира)
+            // Так как мир повернут, мотоцикл нужно рисовать с учетом этого
             ctx.save();
             ctx.translate(player.x, player.y);
-            ctx.rotate(player.angle);
-            ctx.rotate(player.lean); // Наклон
+            // Мотоцикл всегда смотрит вверх экрана, поэтому мы не применяем его угол,
+            // так как камера уже повернута на его угол. 
+            // Но для наклона (lean) мы можем его применить.
+            ctx.rotate(player.lean);
             
             // Тень
             ctx.fillStyle = 'rgba(0,0,0,0.4)';
@@ -309,7 +326,7 @@
             ctx.restore();
             ctx.restore();
 
-            // --- ИНТЕРФЕЙС ---
+            // --- ИНТЕРФЕЙС (не вращается) ---
             ctx.fillStyle = 'white';
             ctx.font = 'bold 24px Arial';
             ctx.textAlign = 'center';
