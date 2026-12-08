@@ -1,1 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Forest Rider</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #2c3e50;
+            touch-action: none;
+            font-family: Arial, sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
 
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- ИГРОВЫЕ ПЕРЕМЕННЫЕ ---
+        let player = {
+            x: 0,
+            y: 0,
+            angle: 0,
+            speed: 0,
+            maxSpeed: 5,
+            width: 30,
+            height: 60
+        };
+
+        // Камера
+        let camera = {
+            x: 0,
+            y: 0,
+            zoom: 1.2
+        };
+
+        // Управление (Джойстик)
+        let joystick = {
+            active: false,
+            startX: 0,
+            startY: 0,
+            currentX: 0,
+            currentY: 0,
+            maxDistance: 60,
+            knobX: 0,
+            knobY: 0
+        };
+
+        // --- ОБРАБОТКА КАСАНИЙ ---
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            if (touch.clientX < canvas.width / 2) {
+                joystick.active = true;
+                joystick.startX = touch.clientX;
+                joystick.startY = touch.clientY;
+                joystick.currentX = touch.clientX;
+                joystick.currentY = touch.clientY;
+            }
+        });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (!joystick.active) return;
+            const touch = e.touches[0];
+            joystick.currentX = touch.clientX;
+            joystick.currentY = touch.clientY;
+
+            let dx = joystick.currentX - joystick.startX;
+            let dy = joystick.currentY - joystick.startY;
+            let distance = Math.sqrt(dx * dx + dy * dy);
+
+            if (distance > joystick.maxDistance) {
+                dx = (dx / distance) * joystick.maxDistance;
+                dy = (dy / distance) * joystick.maxDistance;
+            }
+            joystick.knobX = dx;
+            joystick.knobY = dy;
+
+            let intensity = distance / joystick.maxDistance;
+            if (intensity > 1) intensity = 1;
+            
+            player.speed = player.maxSpeed * intensity;
+            
+            if (intensity > 0.1) {
+                player.angle = Math.atan2(dy, dx) + Math.PI / 2;
+            }
+        });
+
+        canvas.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            joystick.active = false;
+            joystick.knobX = 0;
+            joystick.knobY = 0;
+            player.speed = 0;
+        });
+
+        // --- ЛОГИКА ---
+        function update() {
+            player.x += Math.cos(player.angle - Math.PI / 2) * player.speed;
+            player.y += Math.sin(player.angle - Math.PI / 2) * player.speed;
+
+            camera.x = player.x;
+            camera.y = player.y - 100;
+        }
+
+        // --- РИСОВАНИЕ ---
+        function draw() {
+            ctx.fillStyle = '#3b7a57';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+            ctx.scale(camera.zoom, camera.zoom);
+            ctx.translate(-camera.x, -camera.y);
+
+            // Сетка
+            ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+            ctx.lineWidth = 1;
+            for (let i = -1000; i < 1000; i += 100) {
+                ctx.beginPath();
+                ctx.moveTo(i, -1000);
+                ctx.lineTo(i, 1000);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(-1000, i);
+                ctx.lineTo(1000, i);
+                ctx.stroke();
+            }
+
+            // Мотоцикл (прямоугольник)
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.rotate(player.angle);
+            
+            ctx.fillStyle = '#e74c3c';
+            ctx.fillRect(-player.width / 2, -player.height / 2, player.width, player.height);
+            
+            ctx.fillStyle = '#000';
+            ctx.fillRect(-player.width / 2 + 5, -player.height / 2 - 5, player.width - 10, 10);
+            
+            ctx.restore();
+            
+            ctx.restore();
+
+            // Интерфейс
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 24px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('Скорость: ' + Math.round(player.speed * 10), canvas.width / 2, 50);
+
+            // Джойстик
+            if (joystick.active) {
+                ctx.beginPath();
+                ctx.arc(joystick.startX, joystick.startY, joystick.maxDistance, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(joystick.startX + joystick.knobX, joystick.startY + joystick.knobY, 20, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.fill();
+            }
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
