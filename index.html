@@ -43,11 +43,12 @@
             y: 0,
             angle: 0, // 0 = смотрит вверх
             speed: 0,
-            maxSpeed: 7,
+            maxSpeed: 6.5,
             width: 30,
             height: 60,
             radius: 20,
-            lean: 0 // Наклон мотоцикла в повороте
+            lean: 0, // Наклон мотоцикла в повороте
+            turnSpeed: 0 // Текущая скорость поворота
         };
 
         // --- КАМЕРА ---
@@ -55,8 +56,8 @@
             x: 0,
             y: 0,
             zoom: 1.0,
-            tilt: 0.6, // Наклон мира (1.0 = сверху, 0.6 = наклон)
-            forwardOffset: 150 // Смещение камеры вперед
+            tilt: 0.65, // Наклон мира
+            yOffset: -100 // Камера чуть выше мотоцикла (смотрим вперед)
         };
 
         // --- ДЖОЙСТИК ---
@@ -76,7 +77,7 @@
             tracks: []
         };
 
-        // Генерация объектов (деревья, камни, ветки)
+        // Генерация объектов
         function generateWorld() {
             world.objects = [];
             for (let i = 0; i < 300; i++) {
@@ -94,7 +95,7 @@
                     obj.radius = 25 + Math.random() * 15;
                     obj.color = '#2d5a27';
                     obj.type = 'tree';
-                    obj.height = 80 + Math.random() * 40; // Высота дерева
+                    obj.height = 80 + Math.random() * 40;
                 } else if (type < 0.8) {
                     obj.radius = 15 + Math.random() * 10;
                     obj.color = '#7f8c8d';
@@ -166,35 +167,41 @@
         }
 
         function update() {
-            // Управление
+            // 1. Плавное управление поворотом (чтобы не крутился как юла)
+            let targetTurnSpeed = 0;
             if (joystick.active) {
                 let dx = joystick.knobX;
+                // Если джойстик отклонен в сторону, задаем целевую скорость поворота
+                if (Math.abs(dx) > 15) {
+                    targetTurnSpeed = (dx / joystick.maxDistance) * 0.06;
+                }
+            }
+            
+            // Плавно интерполируем текущую скорость поворота к целевой
+            player.turnSpeed += (targetTurnSpeed - player.turnSpeed) * 0.1;
+            player.angle += player.turnSpeed;
+
+            // Наклон мотоцикла для красоты (зависит от скорости поворота)
+            player.lean = player.turnSpeed * 3;
+
+            // 2. Газ / Тормоз
+            if (joystick.active) {
                 let dy = joystick.knobY;
-                
-                // Газ (вверх) / Тормоз (вниз)
-                if (dy < -10) {
+                if (dy < -15) {
                     player.speed = player.maxSpeed * (Math.abs(dy) / joystick.maxDistance);
-                } else if (dy > 10) {
+                } else if (dy > 15) {
                     player.speed = -player.maxSpeed * (dy / joystick.maxDistance) * 0.5;
                 } else {
-                    player.speed = 0;
-                }
-
-                // Поворот и наклон
-                if (Math.abs(dx) > 10) {
-                    let turnAmount = (dx / joystick.maxDistance) * 0.08;
-                    player.angle += turnAmount;
-                    player.lean = turnAmount * 2; // Наклон мотоцикла
-                } else {
-                    player.lean *= 0.9; // Возврат в прямое положение
+                    // Если джойстик по центру по вертикали, но нажат — плавно тормозим
+                    player.speed *= 0.95;
                 }
             } else {
-                player.speed *= 0.95;
-                player.lean *= 0.9;
+                // Если отпустили — плавно тормозим
+                player.speed *= 0.92;
                 if (Math.abs(player.speed) < 0.1) player.speed = 0;
             }
 
-            // Движение
+            // 3. Движение с проверкой столкновений
             let nextX = player.x + Math.cos(player.angle - Math.PI / 2) * player.speed;
             let nextY = player.y + Math.sin(player.angle - Math.PI / 2) * player.speed;
 
@@ -202,12 +209,11 @@
                 player.x = nextX;
                 player.y = nextY;
                 
-                // Следы от колес
                 if (Math.abs(player.speed) > 0.5 && Math.random() < 0.3) {
-                    world.tracks.push({x: player.x, y: player.y, alpha: 0.6});
+                    world.tracks.push({x: player.x, y: player.y, alpha: 0.7});
                 }
             } else {
-                player.speed = 0; // Врезались
+                player.speed = 0;
             }
 
             // Очистка следов
@@ -215,11 +221,13 @@
             for (let track of world.tracks) track.alpha -= 0.003;
             world.tracks = world.tracks.filter(t => t.alpha > 0);
 
-            // Камера
-            let lookDirX = Math.cos(player.angle - Math.PI / 2);
-            let lookDirY = Math.sin(player.angle - Math.PI / 2);
-            camera.x = player.x + lookDirX * camera.forwardOffset;
-            camera.y = player.y + lookDirY * camera.forwardOffset;
+            // 4. ЖЕСТКАЯ КАМЕРА (следует за игроком, но чуть смещена)
+            // Камера всегда смотрит на X игрока, чтобы он не уезжал вбок
+            camera.x = player.x; 
+            
+            // По Y смещаем камеру вверх на фиксированное значение, 
+            // чтобы видеть, что впереди, но мотоцикл всегда внизу экрана
+            camera.y = player.y + camera.yOffset;
         }
 
         // --- ОТРИСОВКА ---
@@ -229,7 +237,7 @@
 
             ctx.save();
             
-            // Наклонная камера (наклоняем весь мир)
+            // Наклонная камера
             ctx.translate(canvas.width / 2, canvas.height / 2);
             ctx.scale(camera.zoom, camera.zoom * camera.tilt); 
             ctx.translate(-camera.x, -camera.y);
@@ -237,46 +245,42 @@
             // Следы
             for (let track of world.tracks) {
                 ctx.beginPath();
-                ctx.ellipse(track.x, track.y, 5, 3, 0, 0, Math.PI * 2);
-                ctx.fillStyle = `rgba(40, 60, 40, ${track.alpha})`;
+                ctx.ellipse(track.x, track.y, 6, 4, 0, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(30, 50, 30, ${track.alpha})`;
                 ctx.fill();
             }
 
-            // Объекты (сортируем по Y)
+            // Объекты
             let sortedObjects = [...world.objects].sort((a, b) => a.y - b.y);
             
             for (let obj of sortedObjects) {
                 // Тень
                 ctx.beginPath();
-                ctx.ellipse(obj.x + 10, obj.y + 10, obj.radius, obj.radius * 0.6, 0, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                ctx.ellipse(obj.x + 15, obj.y + 15, obj.radius, obj.radius * 0.6, 0, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(0,0,0,0.25)';
                 ctx.fill();
 
-                // Основание объекта (пень)
+                // Основание
                 ctx.beginPath();
                 ctx.ellipse(obj.x, obj.y, obj.radius, obj.radius * 0.8, 0, 0, Math.PI * 2);
                 ctx.fillStyle = obj.type === 'tree' ? '#5c4033' : obj.color;
                 ctx.fill();
 
-                // Верхняя часть (крона/камень)
+                // Верхняя часть
                 if (obj.type === 'tree') {
-                    // Рисуем дерево в виде "столба" с кроной
                     ctx.fillStyle = '#2d5a27';
                     ctx.fillRect(obj.x - obj.radius/2, obj.y - obj.height, obj.radius, obj.height);
                     
-                    // Крона
                     ctx.beginPath();
                     ctx.arc(obj.x, obj.y - obj.height, obj.radius * 1.5, 0, Math.PI * 2);
                     ctx.fillStyle = '#2d5a27';
                     ctx.fill();
                     
-                    // Блик на кроне
                     ctx.beginPath();
                     ctx.arc(obj.x - obj.radius/2, obj.y - obj.height - obj.radius/2, obj.radius, 0, Math.PI * 2);
                     ctx.fillStyle = '#3d7a36';
                     ctx.fill();
                 } else {
-                    // Для камней и веток просто рисуем сверху
                     ctx.beginPath();
                     ctx.ellipse(obj.x, obj.y - obj.height/2, obj.radius, obj.radius * 0.8, 0, 0, Math.PI * 2);
                     ctx.fillStyle = obj.color;
@@ -288,13 +292,11 @@
             ctx.save();
             ctx.translate(player.x, player.y);
             ctx.rotate(player.angle);
-            
-            // Наклон мотоцикла (lean)
-            ctx.rotate(player.lean);
+            ctx.rotate(player.lean); // Наклон
             
             // Тень
             ctx.fillStyle = 'rgba(0,0,0,0.4)';
-            ctx.fillRect(-player.width / 2 + 5, -player.height / 2 + 8, player.width, player.height);
+            ctx.fillRect(-player.width / 2 + 8, -player.height / 2 + 10, player.width, player.height);
             
             // Тело
             ctx.fillStyle = '#e74c3c';
