@@ -47,6 +47,16 @@
             width: 100%;
             height: 100%;
         }
+        #debug {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            color: white;
+            font-size: 14px;
+            background: rgba(0,0,0,0.5);
+            padding: 5px;
+            border-radius: 5px;
+        }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -56,10 +66,11 @@
     <div id="ui-layer">
         <div id="speed-display">Скорость: 0</div>
         <canvas id="joystick-canvas"></canvas>
+        <div id="debug">Ожидание касания...</div>
     </div>
 
     <script>
-        // --- 1. НАСТРОЙКА СЦЕНЫ ---
+        // --- 1. СЦЕНА ---
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x87CEEB);
         scene.fog = new THREE.Fog(0x87CEEB, 50, 200);
@@ -69,74 +80,54 @@
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         document.getElementById('gameContainer').appendChild(renderer.domElement);
 
         // Свет
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-        scene.add(ambientLight);
-
+        scene.add(new THREE.AmbientLight(0xffffff, 0.6));
         const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
         dirLight.position.set(50, 100, 50);
         dirLight.castShadow = true;
         dirLight.shadow.mapSize.width = 1024;
         dirLight.shadow.mapSize.height = 1024;
-        dirLight.shadow.camera.near = 0.5;
-        dirLight.shadow.camera.far = 500;
-        dirLight.shadow.camera.left = -100;
-        dirLight.shadow.camera.right = 100;
-        dirLight.shadow.camera.top = 100;
-        dirLight.shadow.camera.bottom = -100;
         scene.add(dirLight);
 
         // --- 2. МИР ---
-        const groundGeo = new THREE.PlaneGeometry(1000, 1000);
-        const groundMat = new THREE.MeshLambertMaterial({ color: 0x4a7c59 });
-        const ground = new THREE.Mesh(groundGeo, groundMat);
+        const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(1000, 1000),
+            new THREE.MeshLambertMaterial({ color: 0x4a7c59 })
+        );
         ground.rotation.x = -Math.PI / 2;
         ground.receiveShadow = true;
         scene.add(ground);
 
         const obstacles = [];
-        
-        // Дерево (ствол + крона)
         const trunkGeo = new THREE.CylinderGeometry(1, 1, 4, 8);
         const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4033 });
         const treeGeo = new THREE.CylinderGeometry(2, 3, 10, 8);
         const treeMat = new THREE.MeshLambertMaterial({ color: 0x2d5a27 });
-        
-        // Камень
         const rockGeo = new THREE.DodecahedronGeometry(2);
         const rockMat = new THREE.MeshLambertMaterial({ color: 0x7f8c8d });
 
-        // Генерируем лес вокруг центра
         for (let i = 0; i < 200; i++) {
             let x = (Math.random() - 0.5) * 400;
             let z = (Math.random() - 0.5) * 400;
-            
-            if (Math.sqrt(x*x + z*z) < 10) continue; // Свободное место для спавна
+            if (Math.sqrt(x*x + z*z) < 10) continue;
 
-            let type = Math.random();
-
-            if (type < 0.7) {
+            if (Math.random() < 0.7) {
                 let trunk = new THREE.Mesh(trunkGeo, trunkMat);
                 trunk.position.set(x, 2, z);
-                trunk.castShadow = true;
-                trunk.receiveShadow = true;
+                trunk.castShadow = true; trunk.receiveShadow = true;
                 scene.add(trunk);
 
                 let tree = new THREE.Mesh(treeGeo, treeMat);
                 tree.position.set(x, 7, z);
-                tree.castShadow = true;
-                tree.receiveShadow = true;
+                tree.castShadow = true; tree.receiveShadow = true;
                 scene.add(tree);
-                
                 obstacles.push({ x: x, z: z, radius: 3 });
             } else {
                 let rock = new THREE.Mesh(rockGeo, rockMat);
                 rock.position.set(x, 1, z);
-                rock.castShadow = true;
-                rock.receiveShadow = true;
+                rock.castShadow = true; rock.receiveShadow = true;
                 scene.add(rock);
                 obstacles.push({ x: x, z: z, radius: 2.5 });
             }
@@ -144,56 +135,37 @@
 
         // --- 3. МОТОЦИКЛ ---
         const bikeGroup = new THREE.Group();
-        
-        const bikeBodyGeo = new THREE.BoxGeometry(1.5, 1, 3);
-        const bikeBodyMat = new THREE.MeshLambertMaterial({ color: 0xe74c3c });
-        const bikeBody = new THREE.Mesh(bikeBodyGeo, bikeBodyMat);
+        const bikeBody = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 1, 3),
+            new THREE.MeshLambertMaterial({ color: 0xe74c3c })
+        );
         bikeBody.position.y = 1.5;
         bikeBody.castShadow = true;
         bikeGroup.add(bikeBody);
 
-        // Колеса (правильно повернуты)
         const wheelGeo = new THREE.CylinderGeometry(0.8, 0.8, 0.4, 16);
         const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
-        
         const wheelFront = new THREE.Mesh(wheelGeo, wheelMat);
-        wheelFront.rotation.z = Math.PI / 2; // Поворачиваем, чтобы колесо было вертикально
+        wheelFront.rotation.z = Math.PI / 2;
         wheelFront.position.set(0, 0.8, -1.5);
         bikeGroup.add(wheelFront);
-        
         const wheelBack = new THREE.Mesh(wheelGeo, wheelMat);
         wheelBack.rotation.z = Math.PI / 2;
         wheelBack.position.set(0, 0.8, 1.5);
         bikeGroup.add(wheelBack);
-
         scene.add(bikeGroup);
 
-        // --- 4. ПАРАМЕТРЫ ИГРОКА ---
+        // --- 4. ИГРОК ---
         let player = {
-            x: 0,
-            z: 0,
-            angle: 0, // 0 = смотрит вперед (по оси -Z)
-            speed: 0,
-            maxSpeed: 0.6,
-            turnSpeed: 0,
-            lean: 0,
-            radius: 1.5
+            x: 0, z: 0, angle: 0, speed: 0, maxSpeed: 0.6,
+            turnSpeed: 0, lean: 0, radius: 1.5
         };
 
-        // --- 5. УПРАВЛЕНИЕ ---
+        // --- 5. УПРАВЛЕНИЕ (ПРИВЯЗАНО К DOCUMENT) ---
         const joystickCanvas = document.getElementById('joystick-canvas');
         const jCtx = joystickCanvas.getContext('2d');
+        const debugEl = document.getElementById('debug');
         
-        function resizeUI() {
-            joystickCanvas.width = window.innerWidth;
-            joystickCanvas.height = window.innerHeight;
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            joystick.startY = window.innerHeight - 150;
-        }
-        window.addEventListener('resize', resizeUI);
-
         let joystick = {
             active: false,
             startX: 120,
@@ -204,20 +176,34 @@
             touchId: null
         };
 
-        joystickCanvas.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            const touch = e.touches[0];
-            if (touch.clientX < window.innerWidth / 2) {
-                let dist = Math.hypot(touch.clientX - joystick.startX, touch.clientY - joystick.startY);
-                if (dist < 150) {
-                    joystick.active = true;
-                    joystick.touchId = touch.identifier;
+        function resizeUI() {
+            joystickCanvas.width = window.innerWidth;
+            joystickCanvas.height = window.innerHeight;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            joystick.startY = window.innerHeight - 150;
+        }
+        window.addEventListener('resize', resizeUI);
+
+        // Обработчики на DOCUMENT, чтобы точно ловить касания
+        document.addEventListener('touchstart', (e) => {
+            for (let i = 0; i < e.touches.length; i++) {
+                let touch = e.touches[i];
+                // Проверяем только левую половину экрана
+                if (touch.clientX < window.innerWidth / 2) {
+                    let dist = Math.hypot(touch.clientX - joystick.startX, touch.clientY - joystick.startY);
+                    if (dist < 200) { // Увеличили зону захвата
+                        joystick.active = true;
+                        joystick.touchId = touch.identifier;
+                        debugEl.innerText = 'Джойстик активирован!';
+                        break;
+                    }
                 }
             }
-        });
+        }, { passive: false });
 
-        joystickCanvas.addEventListener('touchmove', (e) => {
-            e.preventDefault();
+        document.addEventListener('touchmove', (e) => {
             for (let i = 0; i < e.touches.length; i++) {
                 let touch = e.touches[i];
                 if (joystick.active && touch.identifier === joystick.touchId) {
@@ -231,25 +217,25 @@
                     }
                     joystick.knobX = dx;
                     joystick.knobY = dy;
+                    debugEl.innerText = `X: ${Math.round(dx)}, Y: ${Math.round(dy)}`;
                 }
             }
-        });
+        }, { passive: false });
 
-        joystickCanvas.addEventListener('touchend', (e) => {
-            e.preventDefault();
+        document.addEventListener('touchend', (e) => {
             for (let i = 0; i < e.changedTouches.length; i++) {
                 let touch = e.changedTouches[i];
                 if (touch.identifier === joystick.touchId) {
                     joystick.active = false;
                     joystick.knobX = 0;
                     joystick.knobY = 0;
+                    debugEl.innerText = 'Джойстик отпущен';
                 }
             }
-        });
+        }, { passive: false });
 
         // --- 6. ЛОГИКА ---
         function update() {
-            // Поворот
             let targetTurnSpeed = 0;
             if (joystick.active) {
                 if (Math.abs(joystick.knobX) > 15) {
@@ -260,13 +246,10 @@
             player.angle += player.turnSpeed;
             player.lean += ((player.turnSpeed * -3) - player.lean) * 0.1;
 
-            // Газ/Тормоз
             if (joystick.active) {
                 if (joystick.knobY < -15) {
-                    // Джойстик вверх = едем ВПЕРЕД
                     player.speed = player.maxSpeed * (Math.abs(joystick.knobY) / joystick.maxDistance);
                 } else if (joystick.knobY > 15) {
-                    // Джойстик вниз = едем НАЗАД
                     player.speed = -player.maxSpeed * (joystick.knobY / joystick.maxDistance) * 0.3;
                 } else {
                     player.speed *= 0.95;
@@ -276,22 +259,17 @@
                 if (Math.abs(player.speed) < 0.01) player.speed = 0;
             }
 
-            // Вычисляем следующую позицию
-            // В THREE.js: ось Z направлена НА нас, ось -Z — ОТ нас (вперед)
-            // Если angle = 0, мотоцикл смотрит в -Z.
+            // Правильное движение (вперед = -Z)
             let moveX = Math.sin(player.angle) * player.speed;
-            let moveZ = -Math.cos(player.angle) * player.speed; // Важно: минус!
+            let moveZ = -Math.cos(player.angle) * player.speed;
 
             let nextX = player.x + moveX;
             let nextZ = player.z + moveZ;
 
-            // Коллизии
             let collision = false;
             for (let obs of obstacles) {
-                let dist = Math.hypot(nextX - obs.x, nextZ - obs.z);
-                if (dist < player.radius + obs.radius) {
-                    collision = true;
-                    break;
+                if (Math.hypot(nextX - obs.x, nextZ - obs.z) < player.radius + obs.radius) {
+                    collision = true; break;
                 }
             }
 
@@ -307,11 +285,9 @@
             bikeGroup.rotation.y = player.angle;
             bikeGroup.rotation.z = player.lean;
 
-            // КАМЕРА
+            // Камера
             let camDistance = 12;
             let camHeight = 7;
-
-            // Камера находится сзади (плюс Z, так как мотоцикл смотрит в -Z)
             let camTargetX = player.x - Math.sin(player.angle) * camDistance;
             let camTargetZ = player.z + Math.cos(player.angle) * camDistance;
             
@@ -319,7 +295,6 @@
             camera.position.y += (camHeight - camera.position.y) * 0.1;
             camera.position.z += (camTargetZ - camera.position.z) * 0.1;
 
-            // Смотрим чуть вперед
             let lookAtX = player.x + Math.sin(player.angle) * 5;
             let lookAtZ = player.z - Math.cos(player.angle) * 5;
             camera.lookAt(lookAtX, 1.5, lookAtZ);
@@ -347,7 +322,6 @@
             jCtx.fill();
         }
 
-        // --- 8. ЦИКЛ ---
         function animate() {
             requestAnimationFrame(animate);
             update();
@@ -358,7 +332,6 @@
         // Инициализация
         camera.position.set(0, 7, 12);
         camera.lookAt(0, 1.5, 0);
-        
         resizeUI();
         animate();
     </script>
