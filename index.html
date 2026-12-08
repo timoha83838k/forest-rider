@@ -32,131 +32,290 @@
         function resizeCanvas() {
             canvas.width = window.innerWidth;
             canvas.height = window.innerHeight;
+            // Обновляем позицию джойстика при повороте экрана
+            joystick.startX = 100;
+            joystick.startY = canvas.height - 150;
         }
         window.addEventListener('resize', resizeCanvas);
-        resizeCanvas();
 
         // --- ИГРОВЫЕ ПЕРЕМЕННЫЕ ---
         let player = {
             x: 0,
             y: 0,
-            angle: 0,
+            angle: 0, // Угол поворота мотоцикла (0 = вверх)
             speed: 0,
-            maxSpeed: 5,
+            maxSpeed: 6,
             width: 30,
-            height: 60
+            height: 60,
+            radius: 20
         };
 
-        // Камера
+        // Камера с наклоном
         let camera = {
             x: 0,
             y: 0,
-            zoom: 1.2
+            zoom: 1.0,
+            tilt: 0.6, // Коэффициент сплющивания по Y (0.6 = наклон)
+            forwardOffset: 250 // Насколько камера смотрит вперед
         };
 
-        // Управление (Джойстик)
+        // Джойстик (левый нижний угол)
         let joystick = {
             active: false,
-            startX: 0,
-            startY: 0,
-            currentX: 0,
-            currentY: 0,
+            startX: 100,
+            startY: 0, // Установится в resizeCanvas
             maxDistance: 60,
             knobX: 0,
-            knobY: 0
+            knobY: 0,
+            angle: 0, // Угол наклона джойстика
+            intensity: 0 // Сила нажатия (0 до 1)
         };
 
+        // Кнопка газа (правый нижний угол)
+        let gasButton = {
+            active: false,
+            x: 0, // Установится позже
+            y: 0,
+            radius: 50
+        };
+
+        // Мир
+        let world = {
+            objects: [],
+            tracks: []
+        };
+
+        // Генерация случайных объектов
+        function generateWorld() {
+            world.objects = [];
+            for (let i = 0; i < 300; i++) {
+                let type = Math.random();
+                let obj = {
+                    x: (Math.random() - 0.5) * 5000,
+                    y: (Math.random() - 0.5) * 5000,
+                    radius: 0,
+                    color: '',
+                    type: ''
+                };
+
+                if (type < 0.6) {
+                    obj.radius = 25 + Math.random() * 15;
+                    obj.color = '#2d5a27';
+                    obj.type = 'tree';
+                } else if (type < 0.8) {
+                    obj.radius = 15 + Math.random() * 10;
+                    obj.color = '#7f8c8d';
+                    obj.type = 'rock';
+                } else {
+                    obj.radius = 10;
+                    obj.color = '#8b4513';
+                    obj.type = 'branch';
+                }
+                world.objects.push(obj);
+            }
+        }
+
         // --- ОБРАБОТКА КАСАНИЙ ---
-        canvas.addEventListener('touchstart', (e) => {
+        function handleTouchStart(e) {
             e.preventDefault();
-            const touch = e.touches[0];
-            if (touch.clientX < canvas.width / 2) {
-                joystick.active = true;
-                joystick.startX = touch.clientX;
-                joystick.startY = touch.clientY;
-                joystick.currentX = touch.clientX;
-                joystick.currentY = touch.clientY;
+            for (let i = 0; i < e.touches.length; i++) {
+                let touch = e.touches[i];
+                
+                // Проверка на джойстик (левая сторона)
+                if (touch.clientX < canvas.width / 2) {
+                    let dist = Math.hypot(touch.clientX - joystick.startX, touch.clientY - joystick.startY);
+                    if (dist < 100) {
+                        joystick.active = true;
+                        joystick.touchId = touch.identifier;
+                    }
+                } 
+                // Проверка на кнопку газа (правая сторона)
+                else {
+                    let dist = Math.hypot(touch.clientX - gasButton.x, touch.clientY - gasButton.y);
+                    if (dist < gasButton.radius + 20) {
+                        gasButton.active = true;
+                        gasButton.touchId = touch.identifier;
+                    }
+                }
             }
-        });
+        }
 
-        canvas.addEventListener('touchmove', (e) => {
+        function handleTouchMove(e) {
             e.preventDefault();
-            if (!joystick.active) return;
-            const touch = e.touches[0];
-            joystick.currentX = touch.clientX;
-            joystick.currentY = touch.clientY;
+            for (let i = 0; i < e.touches.length; i++) {
+                let touch = e.touches[i];
+                
+                if (joystick.active && touch.identifier === joystick.touchId) {
+                    let dx = touch.clientX - joystick.startX;
+                    let dy = touch.clientY - joystick.startY;
+                    let distance = Math.sqrt(dx * dx + dy * dy);
 
-            let dx = joystick.currentX - joystick.startX;
-            let dy = joystick.currentY - joystick.startY;
-            let distance = Math.sqrt(dx * dx + dy * dy);
-
-            if (distance > joystick.maxDistance) {
-                dx = (dx / distance) * joystick.maxDistance;
-                dy = (dy / distance) * joystick.maxDistance;
+                    if (distance > joystick.maxDistance) {
+                        dx = (dx / distance) * joystick.maxDistance;
+                        dy = (dy / distance) * joystick.maxDistance;
+                    }
+                    
+                    joystick.knobX = dx;
+                    joystick.knobY = dy;
+                    joystick.angle = Math.atan2(dy, dx);
+                    joystick.intensity = distance / joystick.maxDistance;
+                    if (joystick.intensity > 1) joystick.intensity = 1;
+                }
             }
-            joystick.knobX = dx;
-            joystick.knobY = dy;
+        }
 
-            let intensity = distance / joystick.maxDistance;
-            if (intensity > 1) intensity = 1;
-            
-            player.speed = player.maxSpeed * intensity;
-            
-            if (intensity > 0.1) {
-                player.angle = Math.atan2(dy, dx) + Math.PI / 2;
-            }
-        });
-
-        canvas.addEventListener('touchend', (e) => {
+        function handleTouchEnd(e) {
             e.preventDefault();
-            joystick.active = false;
-            joystick.knobX = 0;
-            joystick.knobY = 0;
-            player.speed = 0;
-        });
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                let touch = e.changedTouches[i];
+                if (touch.identifier === joystick.touchId) {
+                    joystick.active = false;
+                    joystick.knobX = 0;
+                    joystick.knobY = 0;
+                    joystick.intensity = 0;
+                }
+                if (touch.identifier === gasButton.touchId) {
+                    gasButton.active = false;
+                }
+            }
+        }
+
+        canvas.addEventListener('touchstart', handleTouchStart);
+        canvas.addEventListener('touchmove', handleTouchMove);
+        canvas.addEventListener('touchend', handleTouchEnd);
+        canvas.addEventListener('touchcancel', handleTouchEnd);
+
+        // Проверка столкновений
+        function checkCollisions(newX, newY) {
+            for (let obj of world.objects) {
+                let dist = Math.hypot(newX - obj.x, newY - obj.y);
+                if (dist < player.radius + obj.radius) {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         // --- ЛОГИКА ---
         function update() {
-            player.x += Math.cos(player.angle - Math.PI / 2) * player.speed;
-            player.y += Math.sin(player.angle - Math.PI / 2) * player.speed;
+            // Управление рулем (джойстик)
+            if (joystick.active && joystick.intensity > 0.1) {
+                // Плавный поворот
+                let targetAngle = joystick.angle + Math.PI / 2;
+                // Плавно интерполируем угол
+                let diff = targetAngle - player.angle;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                player.angle += diff * 0.1; // Скорость поворота
+            }
 
-            camera.x = player.x;
-            camera.y = player.y - 100;
+            // Управление газом
+            let currentMaxSpeed = gasButton.active ? player.maxSpeed : player.maxSpeed * 0.4;
+            
+            // Ускорение/замедление
+            if (gasButton.active) {
+                player.speed += 0.2; // Разгон
+            } else {
+                player.speed -= 0.1; // Торможение
+            }
+            
+            // Ограничение скорости
+            if (player.speed > currentMaxSpeed) player.speed = currentMaxSpeed;
+            if (player.speed < 0) player.speed = 0;
+
+            // Движение
+            let nextX = player.x + Math.cos(player.angle - Math.PI / 2) * player.speed;
+            let nextY = player.y + Math.sin(player.angle - Math.PI / 2) * player.speed;
+
+            if (!checkCollisions(nextX, nextY)) {
+                player.x = nextX;
+                player.y = nextY;
+                
+                if (player.speed > 0.5 && Math.random() < 0.2) {
+                    world.tracks.push({x: player.x, y: player.y, alpha: 0.6});
+                }
+            } else {
+                player.speed = 0; // Врезались
+            }
+
+            // Затухание следов
+            if (world.tracks.length > 500) world.tracks.shift();
+            for (let track of world.tracks) track.alpha -= 0.003;
+            world.tracks = world.tracks.filter(t => t.alpha > 0);
+
+            // Камера следует за игроком, но смещена вперед
+            // Вычисляем, куда смотрит мотоцикл
+            let lookDirectionX = Math.cos(player.angle - Math.PI / 2);
+            let lookDirectionY = Math.sin(player.angle - Math.PI / 2);
+            
+            camera.x = player.x + lookDirectionX * camera.forwardOffset;
+            camera.y = player.y + lookDirectionY * camera.forwardOffset;
         }
 
         // --- РИСОВАНИЕ ---
         function draw() {
-            ctx.fillStyle = '#3b7a57';
+            // Фон
+            ctx.fillStyle = '#4a7c59';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             ctx.save();
             
+            // Настройка наклонной камеры
             ctx.translate(canvas.width / 2, canvas.height / 2);
-            ctx.scale(camera.zoom, camera.zoom);
+            ctx.scale(camera.zoom, camera.zoom * camera.tilt); // Сплющивание по Y
             ctx.translate(-camera.x, -camera.y);
 
-            // Сетка
-            ctx.strokeStyle = 'rgba(255,255,255,0.1)';
-            ctx.lineWidth = 1;
-            for (let i = -1000; i < 1000; i += 100) {
+            // Рисуем следы
+            for (let track of world.tracks) {
                 ctx.beginPath();
-                ctx.moveTo(i, -1000);
-                ctx.lineTo(i, 1000);
-                ctx.stroke();
-                ctx.beginPath();
-                ctx.moveTo(-1000, i);
-                ctx.lineTo(1000, i);
-                ctx.stroke();
+                ctx.ellipse(track.x, track.y, 5, 2.5, 0, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(40, 60, 40, ${track.alpha})`;
+                ctx.fill();
             }
 
-            // Мотоцикл (прямоугольник)
+            // Сортировка объектов по Y для правильного перекрытия
+            let sortedObjects = [...world.objects].sort((a, b) => a.y - b.y);
+            
+            for (let obj of sortedObjects) {
+                // Тень
+                ctx.beginPath();
+                ctx.ellipse(obj.x + 5, obj.y + 5, obj.radius, obj.radius * 0.6, 0, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                ctx.fill();
+
+                // Объект (вытянутый по Y, чтобы имитировать высоту)
+                ctx.beginPath();
+                ctx.ellipse(obj.x, obj.y, obj.radius, obj.radius * (1 + camera.tilt) / 2, 0, 0, Math.PI * 2);
+                ctx.fillStyle = obj.color;
+                ctx.fill();
+                
+                ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Текстура дерева
+                if (obj.type === 'tree') {
+                    ctx.beginPath();
+                    ctx.ellipse(obj.x - obj.radius/3, obj.y - obj.radius/3, obj.radius/2, obj.radius/2, 0, 0, Math.PI * 2);
+                    ctx.fillStyle = '#3d7a36';
+                    ctx.fill();
+                }
+            }
+
+            // Мотоцикл
             ctx.save();
             ctx.translate(player.x, player.y);
             ctx.rotate(player.angle);
             
+            // Тень мотоцикла
+            ctx.fillStyle = 'rgba(0,0,0,0.4)';
+            ctx.fillRect(-player.width / 2 + 5, -player.height / 2 + 10, player.width, player.height);
+            
+            // Тело
             ctx.fillStyle = '#e74c3c';
             ctx.fillRect(-player.width / 2, -player.height / 2, player.width, player.height);
             
+            // Переднее колесо
             ctx.fillStyle = '#000';
             ctx.fillRect(-player.width / 2 + 5, -player.height / 2 - 5, player.width - 10, 10);
             
@@ -164,27 +323,45 @@
             
             ctx.restore();
 
-            // Интерфейс
+            // --- ИНТЕРФЕЙС (не сжимается камерой) ---
+            
+            // Скорость
             ctx.fillStyle = 'white';
             ctx.font = 'bold 24px Arial';
             ctx.textAlign = 'center';
-            ctx.fillText('Скорость: ' + Math.round(player.speed * 10), canvas.width / 2, 50);
+            ctx.fillText('Скорость: ' + Math.round(player.speed * 15), canvas.width / 2, 50);
 
-            // Джойстик
-            if (joystick.active) {
-                ctx.beginPath();
-                ctx.arc(joystick.startX, joystick.startY, joystick.maxDistance, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-                ctx.fill();
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-                ctx.lineWidth = 2;
-                ctx.stroke();
+            // Джойстик (Руль)
+            ctx.beginPath();
+            ctx.arc(joystick.startX, joystick.startY, joystick.maxDistance, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 3;
+            ctx.stroke();
 
-                ctx.beginPath();
-                ctx.arc(joystick.startX + joystick.knobX, joystick.startY + joystick.knobY, 20, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-                ctx.fill();
-            }
+            let knobDrawX = joystick.startX + joystick.knobX;
+            let knobDrawY = joystick.startY + joystick.knobY;
+            ctx.beginPath();
+            ctx.arc(knobDrawX, knobDrawY, 25, 0, Math.PI * 2);
+            ctx.fillStyle = joystick.active ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 255, 255, 0.4)';
+            ctx.fill();
+
+            // Кнопка газа (обновляем позицию, если экран изменился)
+            gasButton.x = canvas.width - 100;
+            gasButton.y = canvas.height - 100;
+            
+            ctx.beginPath();
+            ctx.arc(gasButton.x, gasButton.y, gasButton.radius, 0, Math.PI * 2);
+            ctx.fillStyle = gasButton.active ? 'rgba(255, 200, 50, 0.8)' : 'rgba(255, 255, 255, 0.2)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.stroke();
+            
+            // Текст на кнопке газа
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 18px Arial';
+            ctx.fillText('ГАЗ', gasButton.x, gasButton.y + 6);
         }
 
         function gameLoop() {
@@ -193,6 +370,9 @@
             requestAnimationFrame(gameLoop);
         }
 
+        // Запуск
+        resizeCanvas();
+        generateWorld();
         gameLoop();
     </script>
 </body>
