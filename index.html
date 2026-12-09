@@ -47,16 +47,6 @@
             width: 100%;
             height: 100%;
         }
-        #debug {
-            position: absolute;
-            bottom: 10px;
-            right: 10px;
-            color: white;
-            font-size: 14px;
-            background: rgba(0,0,0,0.5);
-            padding: 5px;
-            border-radius: 5px;
-        }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -66,7 +56,6 @@
     <div id="ui-layer">
         <div id="speed-display">Скорость: 0</div>
         <canvas id="joystick-canvas"></canvas>
-        <div id="debug">Ожидание касания...</div>
     </div>
 
     <script>
@@ -101,10 +90,17 @@
         scene.add(ground);
 
         const obstacles = [];
-        const trunkGeo = new THREE.CylinderGeometry(1, 1, 4, 8);
+        
+        // Ствол
+        const trunkGeo = new THREE.CylinderGeometry(0.8, 1, 4, 8);
         const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4033 });
-        const treeGeo = new THREE.CylinderGeometry(2, 3, 10, 8);
+        
+        // Крона (два конуса для пушистости)
+        const treeGeo1 = new THREE.ConeGeometry(3, 6, 8);
+        const treeGeo2 = new THREE.ConeGeometry(2.5, 5, 8);
         const treeMat = new THREE.MeshLambertMaterial({ color: 0x2d5a27 });
+
+        // Камень
         const rockGeo = new THREE.DodecahedronGeometry(2);
         const rockMat = new THREE.MeshLambertMaterial({ color: 0x7f8c8d });
 
@@ -114,17 +110,25 @@
             if (Math.sqrt(x*x + z*z) < 10) continue;
 
             if (Math.random() < 0.7) {
+                // Дерево
                 let trunk = new THREE.Mesh(trunkGeo, trunkMat);
                 trunk.position.set(x, 2, z);
                 trunk.castShadow = true; trunk.receiveShadow = true;
                 scene.add(trunk);
 
-                let tree = new THREE.Mesh(treeGeo, treeMat);
-                tree.position.set(x, 7, z);
-                tree.castShadow = true; tree.receiveShadow = true;
-                scene.add(tree);
+                let tree1 = new THREE.Mesh(treeGeo1, treeMat);
+                tree1.position.set(x, 7, z);
+                tree1.castShadow = true; tree1.receiveShadow = true;
+                scene.add(tree1);
+
+                let tree2 = new THREE.Mesh(treeGeo2, treeMat);
+                tree2.position.set(x, 9, z);
+                tree2.castShadow = true; tree2.receiveShadow = true;
+                scene.add(tree2);
+                
                 obstacles.push({ x: x, z: z, radius: 3 });
             } else {
+                // Камень
                 let rock = new THREE.Mesh(rockGeo, rockMat);
                 rock.position.set(x, 1, z);
                 rock.castShadow = true; rock.receiveShadow = true;
@@ -135,24 +139,30 @@
 
         // --- 3. МОТОЦИКЛ ---
         const bikeGroup = new THREE.Group();
+        
+        // Тело
         const bikeBody = new THREE.Mesh(
-            new THREE.BoxGeometry(1.5, 1, 3),
+            new THREE.BoxGeometry(1.2, 0.8, 2.8),
             new THREE.MeshLambertMaterial({ color: 0xe74c3c })
         );
-        bikeBody.position.y = 1.5;
+        bikeBody.position.y = 1.2;
         bikeBody.castShadow = true;
         bikeGroup.add(bikeBody);
 
-        const wheelGeo = new THREE.CylinderGeometry(0.8, 0.8, 0.4, 16);
+        // Колёса
+        const wheelGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.3, 16);
         const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
+        
         const wheelFront = new THREE.Mesh(wheelGeo, wheelMat);
         wheelFront.rotation.z = Math.PI / 2;
-        wheelFront.position.set(0, 0.8, -1.5);
+        wheelFront.position.set(0, 0.6, -1.2);
         bikeGroup.add(wheelFront);
+        
         const wheelBack = new THREE.Mesh(wheelGeo, wheelMat);
         wheelBack.rotation.z = Math.PI / 2;
-        wheelBack.position.set(0, 0.8, 1.5);
+        wheelBack.position.set(0, 0.6, 1.2);
         bikeGroup.add(wheelBack);
+
         scene.add(bikeGroup);
 
         // --- 4. ИГРОК ---
@@ -161,16 +171,15 @@
             turnSpeed: 0, lean: 0, radius: 1.5
         };
 
-        // --- 5. УПРАВЛЕНИЕ (ПРИВЯЗАНО К DOCUMENT) ---
+        // --- 5. УПРАВЛЕНИЕ ---
         const joystickCanvas = document.getElementById('joystick-canvas');
         const jCtx = joystickCanvas.getContext('2d');
-        const debugEl = document.getElementById('debug');
         
         let joystick = {
             active: false,
             startX: 120,
             startY: 0,
-            maxDistance: 70,
+            maxDistance: 80,
             knobX: 0,
             knobY: 0,
             touchId: null
@@ -186,17 +195,14 @@
         }
         window.addEventListener('resize', resizeUI);
 
-        // Обработчики на DOCUMENT, чтобы точно ловить касания
         document.addEventListener('touchstart', (e) => {
             for (let i = 0; i < e.touches.length; i++) {
                 let touch = e.touches[i];
-                // Проверяем только левую половину экрана
                 if (touch.clientX < window.innerWidth / 2) {
                     let dist = Math.hypot(touch.clientX - joystick.startX, touch.clientY - joystick.startY);
-                    if (dist < 200) { // Увеличили зону захвата
+                    if (dist < 200) {
                         joystick.active = true;
                         joystick.touchId = touch.identifier;
-                        debugEl.innerText = 'Джойстик активирован!';
                         break;
                     }
                 }
@@ -211,13 +217,13 @@
                     let dy = touch.clientY - joystick.startY;
                     let distance = Math.sqrt(dx * dx + dy * dy);
 
+                    // Ограничиваем шарик кругом
                     if (distance > joystick.maxDistance) {
                         dx = (dx / distance) * joystick.maxDistance;
                         dy = (dy / distance) * joystick.maxDistance;
                     }
                     joystick.knobX = dx;
                     joystick.knobY = dy;
-                    debugEl.innerText = `X: ${Math.round(dx)}, Y: ${Math.round(dy)}`;
                 }
             }
         }, { passive: false });
@@ -229,23 +235,24 @@
                     joystick.active = false;
                     joystick.knobX = 0;
                     joystick.knobY = 0;
-                    debugEl.innerText = 'Джойстик отпущен';
                 }
             }
         }, { passive: false });
 
         // --- 6. ЛОГИКА ---
         function update() {
+            // Поворот
             let targetTurnSpeed = 0;
             if (joystick.active) {
                 if (Math.abs(joystick.knobX) > 15) {
-                    targetTurnSpeed = (joystick.knobX / joystick.maxDistance) * 0.04;
+                    targetTurnSpeed = (joystick.knobX / joystick.maxDistance) * 0.05;
                 }
             }
             player.turnSpeed += (targetTurnSpeed - player.turnSpeed) * 0.1;
             player.angle += player.turnSpeed;
             player.lean += ((player.turnSpeed * -3) - player.lean) * 0.1;
 
+            // Газ/Тормоз
             if (joystick.active) {
                 if (joystick.knobY < -15) {
                     player.speed = player.maxSpeed * (Math.abs(joystick.knobY) / joystick.maxDistance);
@@ -259,13 +266,14 @@
                 if (Math.abs(player.speed) < 0.01) player.speed = 0;
             }
 
-            // Правильное движение (вперед = -Z)
+            // Движение
             let moveX = Math.sin(player.angle) * player.speed;
             let moveZ = -Math.cos(player.angle) * player.speed;
 
             let nextX = player.x + moveX;
             let nextZ = player.z + moveZ;
 
+            // Коллизии
             let collision = false;
             for (let obs of obstacles) {
                 if (Math.hypot(nextX - obs.x, nextZ - obs.z) < player.radius + obs.radius) {
@@ -277,7 +285,9 @@
                 player.x = nextX;
                 player.z = nextZ;
             } else {
-                player.speed = 0;
+                // Плавное торможение при столкновении
+                player.speed *= 0.5;
+                if (Math.abs(player.speed) < 0.05) player.speed = 0;
             }
 
             // Обновляем модель
@@ -285,9 +295,10 @@
             bikeGroup.rotation.y = player.angle;
             bikeGroup.rotation.z = player.lean;
 
-            // Камера
-            let camDistance = 12;
-            let camHeight = 7;
+            // КАМЕРА (теперь выше и дальше)
+            let camDistance = 16; // Было 12 (дальше)
+            let camHeight = 11;   // Было 7 (выше)
+            
             let camTargetX = player.x - Math.sin(player.angle) * camDistance;
             let camTargetZ = player.z + Math.cos(player.angle) * camDistance;
             
@@ -295,8 +306,9 @@
             camera.position.y += (camHeight - camera.position.y) * 0.1;
             camera.position.z += (camTargetZ - camera.position.z) * 0.1;
 
-            let lookAtX = player.x + Math.sin(player.angle) * 5;
-            let lookAtZ = player.z - Math.cos(player.angle) * 5;
+            // Смотрим дальше вперед (на 10 единиц, было 5)
+            let lookAtX = player.x + Math.sin(player.angle) * 10;
+            let lookAtZ = player.z - Math.cos(player.angle) * 10;
             camera.lookAt(lookAtX, 1.5, lookAtZ);
 
             document.getElementById('speed-display').innerText = 'Скорость: ' + Math.round(Math.abs(player.speed) * 200);
@@ -306,6 +318,7 @@
         function drawUI() {
             jCtx.clearRect(0, 0, joystickCanvas.width, joystickCanvas.height);
 
+            // Круг
             jCtx.beginPath();
             jCtx.arc(joystick.startX, joystick.startY, joystick.maxDistance, 0, Math.PI * 2);
             jCtx.fillStyle = 'rgba(255, 255, 255, 0.15)';
@@ -314,6 +327,7 @@
             jCtx.lineWidth = 3;
             jCtx.stroke();
 
+            // Шарик
             let knobX = joystick.startX + joystick.knobX;
             let knobY = joystick.startY + joystick.knobY;
             jCtx.beginPath();
@@ -330,7 +344,7 @@
         }
 
         // Инициализация
-        camera.position.set(0, 7, 12);
+        camera.position.set(0, 11, 16);
         camera.lookAt(0, 1.5, 0);
         resizeUI();
         animate();
