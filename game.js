@@ -1,5 +1,8 @@
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+
 // ==========================================
-// 1. СЦЕНА
+// 1. СЦЕНА (Three.js)
 // ==========================================
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87CEEB);
@@ -12,8 +15,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.getElementById('gameContainer').appendChild(renderer.domElement);
 
-// Свет
-scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
 const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
 dirLight.position.set(30, 60, 30);
 dirLight.castShadow = true;
@@ -22,97 +24,108 @@ dirLight.shadow.mapSize.height = 1024;
 scene.add(dirLight);
 
 // ==========================================
-// 2. МИР
+// 2. ФИЗИЧЕСКИЙ МИР (Cannon-es)
 // ==========================================
-const ground = new THREE.Mesh(
+const world = new CANNON.World({
+    gravity: new CANNON.Vec3(0, -9.82, 0)
+});
+world.broadphase = new CANNON.SAPBroadphase(world);
+world.defaultContactMaterial.friction = 0.3;
+
+// Земля (плоскость, чтобы колёса не проваливались)
+const groundBody = new CANNON.Body({
+    mass: 0,
+    shape: new CANNON.Plane(),
+    material: new CANNON.Material('ground')
+});
+groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+world.addBody(groundBody);
+
+// Визуальная земля (Three.js)
+const groundMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(1000, 1000),
     new THREE.MeshLambertMaterial({ color: 0x4a7c59 })
 );
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
-scene.add(ground);
-
-const obstacles = [];
-const MAX_OBSTACLES = 150;
-const SPAWN_DISTANCE = 100;
-const DESPAWN_DISTANCE = 40;
-
-const trunkGeo = new THREE.CylinderGeometry(0.5, 0.7, 4, 6);
-const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4033 });
-const treeGeo1 = new THREE.ConeGeometry(2.5, 5, 6);
-const treeMat = new THREE.MeshLambertMaterial({ color: 0x2d5a27 });
-const rockGeo = new THREE.DodecahedronGeometry(1.5);
-const rockMat = new THREE.MeshLambertMaterial({ color: 0x7f8c8d });
-
-function createTree() {
-    const group = new THREE.Group();
-    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-    trunk.position.y = 2;
-    trunk.castShadow = true; trunk.receiveShadow = true;
-    group.add(trunk);
-    const tree1 = new THREE.Mesh(treeGeo1, treeMat);
-    tree1.position.y = 5.5;
-    tree1.castShadow = true; tree1.receiveShadow = true;
-    group.add(tree1);
-    return group;
-}
-
-function createRock() {
-    const rock = new THREE.Mesh(rockGeo, rockMat);
-    rock.position.y = 1.5;
-    rock.castShadow = true; rock.receiveShadow = true;
-    return rock;
-}
-
-// Безопасный спавн
-for (let i = 0; i < MAX_OBSTACLES; i++) {
-    let type = Math.random() < 0.7 ? 'tree' : 'rock';
-    let mesh = type === 'tree' ? createTree() : createRock();
-    let angle = Math.random() * Math.PI * 2;
-    let distance = 15 + Math.random() * 50; 
-    let x = Math.cos(angle) * distance;
-    let z = Math.sin(angle) * distance;
-    mesh.position.set(x, 0, z);
-    scene.add(mesh);
-    obstacles.push({ mesh: mesh, type: type, radius: type === 'tree' ? 2.5 : 1.5 });
-}
+groundMesh.rotation.x = -Math.PI / 2;
+groundMesh.receiveShadow = true;
+scene.add(groundMesh);
 
 // ==========================================
-// 3. МОТОЦИКЛ
+// 3. МОТОЦИКЛ (Физика RaycastVehicle)
 // ==========================================
+// Шасси (коробка)
+const chassisShape = new CANNON.Box(new CANNON.Vec3(0.6, 0.4, 1.4));
+const chassisBody = new CANNON.Body({ mass: 150 });
+chassisBody.addShape(chassisShape);
+chassisBody.position.set(0, 3, 0);
+world.addBody(chassisBody);
+
+// Визуал мотоцикла
 const bikeGroup = new THREE.Group();
 const bikeBody = new THREE.Mesh(
     new THREE.BoxGeometry(1.2, 0.8, 2.8),
     new THREE.MeshLambertMaterial({ color: 0xe74c3c })
 );
-bikeBody.position.y = 1.2;
 bikeBody.castShadow = true;
 bikeGroup.add(bikeBody);
 
+// Визуальные колёса (будут двигаться отдельно)
+const wheelMeshes = [];
 const wheelGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.3, 16);
 const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
-const frontWheelGroup = new THREE.Group();
-const wheelFront = new THREE.Mesh(wheelGeo, wheelMat);
-wheelFront.rotation.z = Math.PI / 2;
-wheelFront.position.set(0, 0.6, -1.2);
-frontWheelGroup.add(wheelFront);
-bikeGroup.add(frontWheelGroup);
-const wheelBack = new THREE.Mesh(wheelGeo, wheelMat);
-wheelBack.rotation.z = Math.PI / 2;
-wheelBack.position.set(0, 0.6, 1.2);
-bikeGroup.add(wheelBack);
+
+for (let i = 0; i < 4; i++) {
+    const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.castShadow = true;
+    scene.add(wheel);
+    wheelMeshes.push(wheel);
+}
 scene.add(bikeGroup);
 
-// ==========================================
-// 4. ФИЗИКА (на основе CubeGO)
-// ==========================================
-let player = {
-    x: 0, z: 0, angle: 0, speed: 0, maxSpeed: 0.7,
-    steerAngle: 0, lean: 0, radius: 1.5
+// Создаём RaycastVehicle
+const vehicle = new CANNON.RaycastVehicle({
+    chassisBody: chassisBody,
+    indexRightAxis: 0,
+    indexUpAxis: 1,
+    indexForwardAxis: 2
+});
+
+// Параметры колёс (из проверенного примера)
+const wheelOptions = {
+    radius: 0.6,
+    directionLocal: new CANNON.Vec3(0, -1, 0),
+    suspensionStiffness: 30,
+    suspensionRestLength: 0.4,
+    frictionSlip: 1.4,
+    dampingRelaxation: 2.3,
+    dampingCompression: 4.4,
+    maxSuspensionForce: 100000,
+    rollInfluence: 0.01,
+    axleLocal: new CANNON.Vec3(0, 0, 1),
+    chassisConnectionPointLocal: new CANNON.Vec3(-0.6, 0, 1.4),
+    maxSuspensionTravel: 0.3,
+    customSlidingRotationalSpeed: -30,
+    useCustomSlidingRotationalSpeed: true
 };
 
+// Переднее левое
+wheelOptions.chassisConnectionPointLocal.set(-0.6, 0, -1.4);
+vehicle.addWheel(wheelOptions);
+// Переднее правое
+wheelOptions.chassisConnectionPointLocal.set(0.6, 0, -1.4);
+vehicle.addWheel(wheelOptions);
+// Заднее левое
+wheelOptions.chassisConnectionPointLocal.set(-0.6, 0, 1.4);
+vehicle.addWheel(wheelOptions);
+// Заднее правое
+wheelOptions.chassisConnectionPointLocal.set(0.6, 0, 1.4);
+vehicle.addWheel(wheelOptions);
+
+vehicle.addToWorld(world);
+
 // ==========================================
-// 5. УПРАВЛЕНИЕ
+// 4. УПРАВЛЕНИЕ
 // ==========================================
 const joystickCanvas = document.getElementById('joystick-canvas');
 const jCtx = joystickCanvas.getContext('2d');
@@ -132,7 +145,6 @@ function resizeUI() {
 }
 window.addEventListener('resize', resizeUI);
 
-// Обработка касаний
 document.addEventListener('touchstart', (e) => {
     for (let i = 0; i < e.touches.length; i++) {
         let touch = e.touches[i];
@@ -176,93 +188,106 @@ document.addEventListener('touchend', (e) => {
 }, { passive: false });
 
 // ==========================================
-// 6. ФИЗИКА И ЛОГИКА
+// 5. ЛЕС (Препятствия)
 // ==========================================
-function updatePhysics() {
-    // Руль
-    let targetSteer = 0;
-    if (joystick.active && Math.abs(joystick.knobX) > 10) {
-        targetSteer = (joystick.knobX / joystick.maxDistance) * 0.6;
-    }
-    player.steerAngle += (targetSteer - player.steerAngle) * 0.15;
+const obstacles = [];
+const MAX_OBSTACLES = 100;
 
-    // Газ
-    if (joystick.active && joystick.knobY < -10) {
-        player.speed += 0.01;
-    } else if (joystick.active && joystick.knobY > 10) {
-        player.speed -= 0.02;
+// Создаём деревья (только визуал, физику можно добавить позже)
+for (let i = 0; i < MAX_OBSTACLES; i++) {
+    let type = Math.random() < 0.7 ? 'tree' : 'rock';
+    let mesh;
+    
+    if (type === 'tree') {
+        const group = new THREE.Group();
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 4, 6), new THREE.MeshLambertMaterial({ color: 0x5c4033 }));
+        trunk.position.y = 2;
+        trunk.castShadow = true;
+        group.add(trunk);
+        const tree1 = new THREE.Mesh(new THREE.ConeGeometry(2.5, 5, 6), new THREE.MeshLambertMaterial({ color: 0x2d5a27 }));
+        tree1.position.y = 5.5;
+        tree1.castShadow = true;
+        group.add(tree1);
+        mesh = group;
     } else {
-        player.speed *= 0.98;
+        mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5), new THREE.MeshLambertMaterial({ color: 0x7f8c8d }));
+        mesh.position.y = 1.5;
+        mesh.castShadow = true;
     }
-
-    if (player.speed > player.maxSpeed) player.speed = player.maxSpeed;
-    if (player.speed < 0) player.speed = 0;
-
-    // Поворот (зависит от скорости)
-    if (Math.abs(player.speed) > 0.01) {
-        player.angle += player.steerAngle * player.speed * 0.8;
-    }
-
-    // Наклон
-    let targetLean = -player.steerAngle * (player.speed / player.maxSpeed) * 2;
-    player.lean += (targetLean - player.lean) * 0.1;
-
-    // Движение
-    let moveX = Math.sin(player.angle) * player.speed;
-    let moveZ = -Math.cos(player.angle) * player.speed;
-    let nextX = player.x + moveX;
-    let nextZ = player.z + moveZ;
-
-    // Коллизии
-    let collision = false;
-    for (let obs of obstacles) {
-        let dist = Math.hypot(nextX - obs.mesh.position.x, nextZ - obs.mesh.position.z);
-        if (dist < player.radius + obs.radius) {
-            collision = true;
-            break;
-        }
-    }
-
-    if (!collision) {
-        player.x = nextX;
-        player.z = nextZ;
-    } else {
-        player.speed *= 0.2;
-    }
-
-    // 3D-модель
-    bikeGroup.position.set(player.x, 0, player.z);
-    bikeGroup.rotation.y = player.angle;
-    bikeGroup.rotation.z = player.lean;
-    frontWheelGroup.rotation.y = player.steerAngle;
-
-    // Мир
-    for (let obs of obstacles) {
-        let distToPlayer = Math.hypot(obs.mesh.position.x - player.x, obs.mesh.position.z - player.z);
-        if (obs.mesh.position.z > player.z + DESPAWN_DISTANCE || distToPlayer > 150) {
-            let angle = Math.random() * Math.PI * 2;
-            let distance = SPAWN_DISTANCE + Math.random() * 50;
-            obs.mesh.position.x = player.x + Math.cos(angle) * distance;
-            obs.mesh.position.z = player.z - Math.sin(angle) * distance;
-        }
-    }
-
-    // Камера
-    let camTargetX = player.x;
-    let camTargetZ = player.z + 15;
-    let camTargetY = 12;
-    camera.position.x += (camTargetX - camera.position.x) * 0.1;
-    camera.position.y += (camTargetY - camera.position.y) * 0.1;
-    camera.position.z += (camTargetZ - camera.position.z) * 0.1;
-    camera.lookAt(player.x, 1, player.z - 5);
-
-    document.getElementById('speed-display').innerText = 'Скорость: ' + Math.round(player.speed * 200);
+    
+    let angle = Math.random() * Math.PI * 2;
+    let distance = 15 + Math.random() * 50;
+    mesh.position.x = Math.cos(angle) * distance;
+    mesh.position.z = Math.sin(angle) * distance;
+    scene.add(mesh);
+    obstacles.push({ mesh: mesh, type: type });
 }
 
 // ==========================================
-// 7. UI
+// 6. ИГРОВОЙ ЦИКЛ
 // ==========================================
-function drawUI() {
+const clock = new THREE.Clock();
+
+function animate() {
+    requestAnimationFrame(animate);
+    
+    const delta = Math.min(clock.getDelta(), 0.1);
+    
+    // --- УПРАВЛЕНИЕ ФИЗИКОЙ ---
+    let engineForce = 0;
+    let steering = 0;
+    
+    if (joystick.active) {
+        // Газ (вверх)
+        if (joystick.knobY < -10) {
+            engineForce = -1500; // Сила двигателя
+        } else if (joystick.knobY > 10) {
+            engineForce = 800; // Тормоз/назад
+        }
+        
+        // Руль
+        if (Math.abs(joystick.knobX) > 10) {
+            steering = -(joystick.knobX / joystick.maxDistance) * 0.6;
+        }
+    }
+    
+    // Применяем силу к задним колёсам (индексы 2 и 3)
+    vehicle.applyEngineForce(engineForce, 2);
+    vehicle.applyEngineForce(engineForce, 3);
+    
+    // Поворачиваем передние колёса (индексы 0 и 1)
+    vehicle.setSteeringValue(steering, 0);
+    vehicle.setSteeringValue(steering, 1);
+    
+    // --- ШАГ ФИЗИКИ ---
+    world.step(1 / 60, delta, 3);
+    
+    // --- СИНХРОНИЗАЦИЯ ВИЗУАЛА ---
+    // Шасси
+    bikeGroup.position.copy(chassisBody.position);
+    bikeGroup.quaternion.copy(chassisBody.quaternion);
+    
+    // Колёса
+    for (let i = 0; i < 4; i++) {
+        vehicle.updateWheelTransform(i);
+        const transform = vehicle.getWheelTransformWorld(i);
+        wheelMeshes[i].position.copy(transform.position);
+        wheelMeshes[i].quaternion.copy(transform.quaternion);
+    }
+    
+    // --- КАМЕРА (плавно следует) ---
+    const camTarget = new THREE.Vector3(0, 8, 18);
+    camTarget.applyQuaternion(chassisBody.quaternion);
+    camTarget.add(chassisBody.position);
+    
+    camera.position.lerp(camTarget, 0.1);
+    camera.lookAt(chassisBody.position);
+    
+    // --- UI ---
+    const speed = chassisBody.velocity.length();
+    document.getElementById('speed-display').innerText = 'Скорость: ' + Math.round(speed * 10);
+    
+    // --- ОТРИСОВКА ДЖОЙСТИКА ---
     jCtx.clearRect(0, 0, joystickCanvas.width, joystickCanvas.height);
     jCtx.beginPath();
     jCtx.arc(joystick.startX, joystick.startY, joystick.maxDistance, 0, Math.PI * 2);
@@ -272,25 +297,14 @@ function drawUI() {
     jCtx.lineWidth = 3;
     jCtx.stroke();
 
-    let knobX = joystick.startX + joystick.knobX;
-    let knobY = joystick.startY + joystick.knobY;
     jCtx.beginPath();
-    jCtx.arc(knobX, knobY, 25, 0, Math.PI * 2);
+    jCtx.arc(joystick.startX + joystick.knobX, joystick.startY + joystick.knobY, 25, 0, Math.PI * 2);
     jCtx.fillStyle = joystick.active ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 255, 255, 0.4)';
     jCtx.fill();
-}
-
-// ==========================================
-// 8. ЦИКЛ
-// ==========================================
-function animate() {
-    requestAnimationFrame(animate);
-    updatePhysics();
-    drawUI();
+    
     renderer.render(scene, camera);
 }
 
+// Запуск
 resizeUI();
-camera.position.set(0, 12, 15);
-camera.lookAt(0, 0, 0);
 animate();
