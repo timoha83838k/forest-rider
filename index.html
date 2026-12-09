@@ -110,6 +110,7 @@
         // --- 3. МОТОЦИКЛ ---
         const bikeGroup = new THREE.Group();
         
+        // Корпус
         const bikeBody = new THREE.Mesh(
             new THREE.BoxGeometry(1.2, 0.8, 2.8),
             new THREE.MeshLambertMaterial({ color: 0xe74c3c })
@@ -121,7 +122,7 @@
         const wheelGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.3, 16);
         const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
         
-        // Переднее колесо
+        // Переднее колесо (в отдельной группе для поворота)
         const frontWheelGroup = new THREE.Group();
         const wheelFront = new THREE.Mesh(wheelGeo, wheelMat);
         wheelFront.rotation.z = Math.PI / 2;
@@ -140,7 +141,9 @@
         // --- 4. ИГРОК ---
         let player = {
             x: 0, z: 0, 
+            angle: 0, // Направление корпуса (0 = вперед)
             speed: 0, maxSpeed: 0.6,
+            wheelAngle: 0, // Угол поворота руля
             radius: 1.5
         };
 
@@ -205,42 +208,57 @@
             }
         }, { passive: false });
 
-        // --- 6. ЛОГИКА ---
+        // --- 6. ФИЗИКА (РЕАЛЬНЫЙ МОТОЦИКЛ) ---
         function update() {
-            // 1. Газ / Тормоз (только вперед)
+            // 1. Поворот руля (от джойстика)
+            let targetWheelAngle = 0;
+            if (joystick.active && Math.abs(joystick.knobX) > 10) {
+                // Максимальный угол поворота колеса (в радианах)
+                targetWheelAngle = (joystick.knobX / joystick.maxDistance) * 0.6;
+            }
+            // Плавно поворачиваем руль
+            player.wheelAngle += (targetWheelAngle - player.wheelAngle) * 0.2;
+
+            // 2. Газ / Тормоз (с возможностью ехать назад)
             if (joystick.active) {
-                if (joystick.knobY < -15) {
+                if (joystick.knobY < -10) {
+                    // Газ вперед
                     player.speed = player.maxSpeed * (Math.abs(joystick.knobY) / joystick.maxDistance);
+                } else if (joystick.knobY > 10) {
+                    // Медленный задний ход (если застрял)
+                    player.speed = -player.maxSpeed * 0.3 * (joystick.knobY / joystick.maxDistance);
                 } else {
-                    player.speed *= 0.95; 
+                    // Нейтралка (торможение)
+                    player.speed *= 0.95;
                 }
             } else {
                 player.speed *= 0.92;
                 if (Math.abs(player.speed) < 0.01) player.speed = 0;
             }
 
-            // 2. Боковое смещение (более резкое)
-            let lateralMove = 0;
-            if (joystick.active && Math.abs(joystick.knobX) > 15) {
-                // Увеличили коэффициент до 0.6 для резкости
-                lateralMove = (joystick.knobX / joystick.maxDistance) * 0.6;
+            // 3. Поворот корпуса (зависит от колеса и скорости)
+            // Чем быстрее едем и сильнее руль, тем быстрее поворот
+            if (Math.abs(player.speed) > 0.01) {
+                // Формула поворота: скорость * угол руля
+                let turnSpeed = player.speed * player.wheelAngle * 1.5;
+                player.angle += turnSpeed;
             }
 
-            // 3. Движение
-            let moveZ = -player.speed;
-            let moveX = lateralMove * player.speed; // Смещение вбок зависит от скорости
+            // 4. Движение вперед по направлению корпуса
+            let moveX = Math.sin(player.angle) * player.speed;
+            let moveZ = -Math.cos(player.angle) * player.speed;
 
             let nextX = player.x + moveX;
             let nextZ = player.z + moveZ;
 
-            // 4. Коллизии с отскоком
+            // 5. Коллизии
             let collision = false;
             for (let obs of obstacles) {
                 if (Math.hypot(nextX - obs.x, nextZ - obs.z) < player.radius + obs.radius) {
                     collision = true; 
-                    // Физический отскок: сдвигаем мотоцикл назад
-                    player.z += 0.2; // Отталкиваем назад по оси Z (он едет вперед по -Z, значит назад это +Z)
-                    player.speed *= 0.5; // Гасим скорость
+                    // Отскок при столкновении
+                    player.speed *= 0.3;
+                    if (Math.abs(player.speed) < 0.05) player.speed = 0;
                     break;
                 }
             }
@@ -250,26 +268,30 @@
                 player.z = nextZ;
             }
 
-            // 5. Визуал: мотоцикл наклоняется и поворачивает колесо при смещении
+            // 6. Визуал
             bikeGroup.position.set(player.x, 0, player.z);
-            bikeGroup.rotation.z = -lateralMove * 2; 
-            frontWheelGroup.rotation.y = lateralMove * 2;
+            bikeGroup.rotation.y = player.angle;
+            // Убрали наклон корпуса вбок, только поворот колеса
+            frontWheelGroup.rotation.y = player.wheelAngle;
 
-            // --- 6. КАМЕРА (ЕЩЕ ДАЛЬШЕ И ВЫШЕ) ---
-            let camDistance = 22; // Было 16
-            let camHeight = 14;   // Было 11
+            // --- 7. КАМЕРА СЗАДИ (ПОВОРАЧИВАЕТСЯ ЗА МОТОЦИКЛОМ) ---
+            let camDistance = 18; 
+            let camHeight = 12;   
             
-            camera.position.x = player.x;
+            // Камера всегда находится сзади мотоцикла по его направлению
+            camera.position.x = player.x - Math.sin(player.angle) * camDistance;
             camera.position.y = camHeight;
-            camera.position.z = player.z + camDistance;
+            camera.position.z = player.z + Math.cos(player.angle) * camDistance;
 
-            // Смотрим вперед
-            camera.lookAt(player.x, 1.5, player.z - 10);
+            // Смотрим немного вперед
+            let lookAtX = player.x + Math.sin(player.angle) * 10;
+            let lookAtZ = player.z - Math.cos(player.angle) * 10;
+            camera.lookAt(lookAtX, 1.5, lookAtZ);
 
             document.getElementById('speed-display').innerText = 'Скорость: ' + Math.round(Math.abs(player.speed) * 200);
         }
 
-        // --- 7. ОТРИСОВКА UI ---
+        // --- 8. ОТРИСОВКА UI ---
         function drawUI() {
             jCtx.clearRect(0, 0, joystickCanvas.width, joystickCanvas.height);
             jCtx.beginPath();
@@ -295,7 +317,7 @@
             renderer.render(scene, camera);
         }
 
-        camera.position.set(0, 14, 22);
+        camera.position.set(0, 12, 18);
         camera.lookAt(0, 1.5, 0);
         resizeUI();
         animate();
