@@ -121,7 +121,7 @@
         const wheelGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.3, 16);
         const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
         
-        // Переднее колесо (для визуального поворота)
+        // Переднее колесо
         const frontWheelGroup = new THREE.Group();
         const wheelFront = new THREE.Mesh(wheelGeo, wheelMat);
         wheelFront.rotation.z = Math.PI / 2;
@@ -140,9 +140,7 @@
         // --- 4. ИГРОК ---
         let player = {
             x: 0, z: 0, 
-            angle: 0, // 0 = смотрит в -Z (вперед по оси)
             speed: 0, maxSpeed: 0.6,
-            wheelAngle: 0, // Для визуального поворота колеса
             radius: 1.5
         };
 
@@ -211,11 +209,9 @@
         function update() {
             // 1. Газ / Тормоз (только вперед)
             if (joystick.active) {
-                // Если джойстик тянем вверх (dy < -15), едем вперед
                 if (joystick.knobY < -15) {
                     player.speed = player.maxSpeed * (Math.abs(joystick.knobY) / joystick.maxDistance);
                 } else {
-                    // Если джойстик по центру или вниз — просто тормозим (скорость падает)
                     player.speed *= 0.95; 
                 }
             } else {
@@ -223,55 +219,51 @@
                 if (Math.abs(player.speed) < 0.01) player.speed = 0;
             }
 
-            // 2. Поворот (смещение влево-вправо, а не вращение)
+            // 2. Боковое смещение (более резкое)
             let lateralMove = 0;
             if (joystick.active && Math.abs(joystick.knobX) > 15) {
-                // Вычисляем боковое смещение
-                lateralMove = (joystick.knobX / joystick.maxDistance) * 0.3;
+                // Увеличили коэффициент до 0.6 для резкости
+                lateralMove = (joystick.knobX / joystick.maxDistance) * 0.6;
             }
 
             // 3. Движение
-            // Мотоцикл всегда смотрит в -Z (вперед), поэтому двигаемся по -Z
             let moveZ = -player.speed;
-            let moveX = lateralMove * player.speed; // Боковое смещение зависит от скорости
+            let moveX = lateralMove * player.speed; // Смещение вбок зависит от скорости
 
             let nextX = player.x + moveX;
             let nextZ = player.z + moveZ;
 
-            // 4. Коллизии
+            // 4. Коллизии с отскоком
             let collision = false;
             for (let obs of obstacles) {
                 if (Math.hypot(nextX - obs.x, nextZ - obs.z) < player.radius + obs.radius) {
-                    collision = true; break;
+                    collision = true; 
+                    // Физический отскок: сдвигаем мотоцикл назад
+                    player.z += 0.2; // Отталкиваем назад по оси Z (он едет вперед по -Z, значит назад это +Z)
+                    player.speed *= 0.5; // Гасим скорость
+                    break;
                 }
             }
 
             if (!collision) {
                 player.x = nextX;
                 player.z = nextZ;
-            } else {
-                player.speed *= 0.5;
-                if (Math.abs(player.speed) < 0.05) player.speed = 0;
             }
 
             // 5. Визуал: мотоцикл наклоняется и поворачивает колесо при смещении
             bikeGroup.position.set(player.x, 0, player.z);
-            // Наклон мотоцикла при боковом смещении (визуальный эффект)
             bikeGroup.rotation.z = -lateralMove * 2; 
-            // Поворот переднего колеса
             frontWheelGroup.rotation.y = lateralMove * 2;
 
-            // --- 6. ЖЁСТКАЯ КАМЕРА СЗАДИ ---
-            let camDistance = 16; 
-            let camHeight = 11;   
+            // --- 6. КАМЕРА (ЕЩЕ ДАЛЬШЕ И ВЫШЕ) ---
+            let camDistance = 22; // Было 16
+            let camHeight = 14;   // Было 11
             
-            // Камера всегда находится строго сзади мотоцикла по оси Z
-            // Камера смотрит в -Z (вперед)
             camera.position.x = player.x;
             camera.position.y = camHeight;
             camera.position.z = player.z + camDistance;
 
-            // Смотрим вперед по оси Z
+            // Смотрим вперед
             camera.lookAt(player.x, 1.5, player.z - 10);
 
             document.getElementById('speed-display').innerText = 'Скорость: ' + Math.round(Math.abs(player.speed) * 200);
@@ -303,7 +295,7 @@
             renderer.render(scene, camera);
         }
 
-        camera.position.set(0, 11, 16);
+        camera.position.set(0, 14, 22);
         camera.lookAt(0, 1.5, 0);
         resizeUI();
         animate();
