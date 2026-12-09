@@ -108,7 +108,7 @@
         }
 
         // --- 3. МОТОЦИКЛ ---
-        const bikeGroup = new THREE.Group();
+        const bikeGroup = new THREE.Group(); // Корпус
         
         const bikeBody = new THREE.Mesh(
             new THREE.BoxGeometry(1.2, 0.8, 2.8),
@@ -118,12 +118,18 @@
         bikeBody.castShadow = true;
         bikeGroup.add(bikeBody);
 
+        // Переднее колесо (выносим в отдельную группу, чтобы оно могло крутиться)
+        const frontWheelGroup = new THREE.Group();
         const wheelGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.3, 16);
         const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
+        
         const wheelFront = new THREE.Mesh(wheelGeo, wheelMat);
         wheelFront.rotation.z = Math.PI / 2;
         wheelFront.position.set(0, 0.6, -1.2);
-        bikeGroup.add(wheelFront);
+        frontWheelGroup.add(wheelFront);
+        bikeGroup.add(frontWheelGroup);
+
+        // Заднее колесо
         const wheelBack = new THREE.Mesh(wheelGeo, wheelMat);
         wheelBack.rotation.z = Math.PI / 2;
         wheelBack.position.set(0, 0.6, 1.2);
@@ -133,7 +139,10 @@
 
         // --- 4. ИГРОК ---
         let player = {
-            x: 0, z: 0, angle: 0, speed: 0, maxSpeed: 0.6,
+            x: 0, z: 0, 
+            angle: 0, // Угол корпуса мотоцикла
+            wheelAngle: 0, // Угол переднего колеса
+            speed: 0, maxSpeed: 0.6,
             turnSpeed: 0, radius: 1.5
         };
 
@@ -200,16 +209,23 @@
 
         // --- 6. ЛОГИКА ---
         function update() {
-            // 1. Руль (поворот мотоцикла)
-            let targetTurnSpeed = 0;
+            // 1. РУЛЬ (переднее колесо)
+            let targetWheelAngle = 0;
             if (joystick.active && Math.abs(joystick.knobX) > 15) {
-                targetTurnSpeed = (joystick.knobX / joystick.maxDistance) * 0.05;
+                // Максимальный угол поворота колеса (в радианах). 
+                // 0.5 рад ≈ 28 градусов. Можно сделать больше, если нужно.
+                targetWheelAngle = (joystick.knobX / joystick.maxDistance) * 0.5;
             }
-            // Более резкая реакция на руль (убрали сильную инерцию)
-            player.turnSpeed += (targetTurnSpeed - player.turnSpeed) * 0.2;
+            // Плавно поворачиваем само колесо
+            player.wheelAngle += (targetWheelAngle - player.wheelAngle) * 0.2;
+
+            // 2. ПОВОРОТ КОРПУСА (зависит от колеса и скорости)
+            // Чем быстрее едем и чем сильнее повернуто колесо, тем быстрее крутится корпус
+            let targetTurnSpeed = player.wheelAngle * player.speed * 0.5; 
+            player.turnSpeed += (targetTurnSpeed - player.turnSpeed) * 0.1;
             player.angle += player.turnSpeed;
 
-            // 2. Газ / Тормоз
+            // 3. Газ / Тормоз
             if (joystick.active) {
                 if (joystick.knobY < -15) {
                     player.speed = player.maxSpeed * (Math.abs(joystick.knobY) / joystick.maxDistance);
@@ -223,14 +239,14 @@
                 if (Math.abs(player.speed) < 0.01) player.speed = 0;
             }
 
-            // 3. Движение СТРОГО ВПЕРЕД ПО НОСУ
+            // 4. Движение
             let moveX = Math.sin(player.angle) * player.speed;
             let moveZ = -Math.cos(player.angle) * player.speed;
 
             let nextX = player.x + moveX;
             let nextZ = player.z + moveZ;
 
-            // 4. Коллизии
+            // 5. Коллизии
             let collision = false;
             for (let obs of obstacles) {
                 if (Math.hypot(nextX - obs.x, nextZ - obs.z) < player.radius + obs.radius) {
@@ -246,21 +262,23 @@
                 if (Math.abs(player.speed) < 0.05) player.speed = 0;
             }
 
-            // 5. Обновляем модель (без наклона, чтобы не было ощущения скольжения)
+            // 6. ОБНОВЛЯЕМ МОДЕЛИ
             bikeGroup.position.set(player.x, 0, player.z);
             bikeGroup.rotation.y = player.angle;
-            bikeGroup.rotation.z = 0; // Наклон убран
+            
+            // Поворачиваем переднее колесо относительно корпуса
+            frontWheelGroup.rotation.y = player.wheelAngle;
 
-            // 6. ЖЁСТКАЯ КАМЕРА
+            // --- 7. ЖЁСТКАЯ КАМЕРА ---
             let camDistance = 16; 
             let camHeight = 11;   
             
-            // Камера всегда строго сзади мотоцикла
+            // Камера строго сзади корпуса мотоцикла
             camera.position.x = player.x - Math.sin(player.angle) * camDistance;
             camera.position.y = camHeight;
             camera.position.z = player.z + Math.cos(player.angle) * camDistance;
 
-            // Смотрим вперед
+            // Смотрим строго вперед по направлению корпуса
             let lookAtX = player.x + Math.sin(player.angle) * 10;
             let lookAtZ = player.z - Math.cos(player.angle) * 10;
             camera.lookAt(lookAtX, 1.5, lookAtZ);
@@ -268,7 +286,7 @@
             document.getElementById('speed-display').innerText = 'Скорость: ' + Math.round(Math.abs(player.speed) * 200);
         }
 
-        // --- 7. ОТРИСОВКА UI ---
+        // --- 8. ОТРИСОВКА UI ---
         function drawUI() {
             jCtx.clearRect(0, 0, joystickCanvas.width, joystickCanvas.height);
             jCtx.beginPath();
