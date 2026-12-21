@@ -1,1 +1,26 @@
-
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Лесной заезд</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game">
+  <canvas id="canvas"></canvas>
+  <div id="hud">
+    <div id="dist">0 м</div>
+    <div id="progress"><div id="progress-fill"></div></div>
+    <div id="camp">До привала: 1000 м</div>
+  </div>
+  <div id="controls">
+    <button id="btn-left" class="ctrl">◀</button>
+    <button id="btn-brake" class="ctrl">ТОРМОЗ</button>
+    <button id="btn-gas" class="ctrl">ГАЗ</button>
+    <button id="btn-right" class="ctrl">▶</button>
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
