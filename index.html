@@ -3,22 +3,42 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Лесной заезд</title>
+<title>Forest Rider</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="game">
   <canvas id="canvas"></canvas>
+
   <div id="hud">
-    <div id="dist">0 м</div>
-    <div id="progress"><div id="progress-fill"></div></div>
-    <div id="camp">До привала: 1000 м</div>
+    <div class="hud-top">
+      <div class="hud-block">
+        <div class="hud-label">ПРОБЕГ</div>
+        <div id="dist" class="hud-value">0 м</div>
+      </div>
+      <div class="hud-block right">
+        <div class="hud-label">СКОРОСТЬ</div>
+        <div id="speed" class="hud-value">0 км/ч</div>
+      </div>
+    </div>
+    <div id="progress-wrap">
+      <div id="progress-fill"></div>
+      <div id="camp-marker">⛺</div>
+    </div>
+    <div id="camp" class="hud-sub">До привала: 1000 м</div>
   </div>
+
   <div id="controls">
-    <button id="btn-left" class="ctrl">◀</button>
-    <button id="btn-brake" class="ctrl">ТОРМОЗ</button>
-    <button id="btn-gas" class="ctrl">ГАЗ</button>
-    <button id="btn-right" class="ctrl">▶</button>
+    <div class="ctrl-group left">
+      <button id="btn-left" class="ctrl small">◀</button>
+    </div>
+    <div class="ctrl-group center">
+      <button id="btn-brake" class="ctrl brake">ТОРМОЗ</button>
+      <button id="btn-gas" class="ctrl gas">ГАЗ</button>
+    </div>
+    <div class="ctrl-group right">
+      <button id="btn-right" class="ctrl small">▶</button>
+    </div>
   </div>
 </div>
 <script src="game.js"></script>
