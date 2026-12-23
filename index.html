@@ -1,46 +1,907 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Forest Rider</title>
-<link rel="stylesheet" href="style.css">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#080b10">
+<title>ROOM 01 — Immersive</title>
+
+<style>
+:root {
+  color-scheme: dark;
+  --cyan: #8deaff;
+  --glass: rgba(9,15,23,.66);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #080b10;
+  color: #f5f8fc;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  touch-action: none;
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 45%,
+    rgba(0,0,0,.32) 100%
+  );
+  z-index: 2;
+}
+
+#topbar {
+  position: fixed;
+  z-index: 5;
+  top: env(safe-area-inset-top,12px);
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  pointer-events: none;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-shadow: 0 2px 12px #000;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 14px var(--cyan);
+}
+
+.brand strong {
+  font-size: 12px;
+  letter-spacing: .22em;
+}
+
+.brand span {
+  font-size: 10px;
+  color: #b5c3d1;
+  letter-spacing: .14em;
+}
+
+#status {
+  font-size: 10px;
+  letter-spacing: .16em;
+  color: #c8d6e2;
+  background: var(--glass);
+  border: 1px solid #ffffff20;
+  padding: 8px 11px;
+  border-radius: 20px;
+  backdrop-filter: blur(14px);
+}
+
+#controls {
+  position: fixed;
+  z-index: 6;
+  inset: 0;
+  pointer-events: none;
+}
+
+#lookHint {
+  position: absolute;
+  right: 20px;
+  bottom: calc(22px + env(safe-area-inset-bottom,0px));
+  color: #d5e0e9a8;
+  font-size: 10px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 8px #000;
+}
+
+#stickBase {
+  position: absolute;
+  left: 26px;
+  bottom: calc(28px + env(safe-area-inset-bottom,0px));
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: rgba(7,15,24,.34);
+  border: 1px solid #ffffff35;
+  box-shadow: inset 0 0 28px #0006, 0 8px 30px #0004;
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#stick {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  margin: -26px;
+  border-radius: 50%;
+  background: linear-gradient(145deg,#d9f9ff,#68cce8);
+  box-shadow: 0 4px 20px #49c9ed66, inset 0 1px 2px #fff;
+  transform: translate(0,0);
+}
+
+.action {
+  position: absolute;
+  right: 22px;
+  bottom: calc(26px + env(safe-area-inset-bottom,0px));
+  pointer-events: auto;
+  border: 1px solid #ffffff42;
+  background: var(--glass);
+  color: #f3fbff;
+  border-radius: 18px;
+  padding: 12px 15px;
+  font-size: 11px;
+  letter-spacing: .12em;
+  backdrop-filter: blur(14px);
+}
+
+#run {
+  right: 22px;
+  bottom: calc(88px + env(safe-area-inset-bottom,0px));
+  min-width: 82px;
+}
+
+#run.active {
+  border-color: #8deaff;
+  color: #8deaff;
+  box-shadow: 0 0 22px #55d9ff30;
+}
+
+#centerDot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 7px #fff;
+  opacity: .72;
+}
+
+#loading {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  background: radial-gradient(ellipse at 50% 35%,#172633,#080b10 70%);
+  padding: 28px;
+  text-align: center;
+  transition: opacity .5s ease;
+}
+
+#loading.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loaderMark {
+  width: 48px;
+  height: 48px;
+  border: 1px solid #ffffff30;
+  border-top-color: var(--cyan);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+#loading h1 {
+  margin: 4px 0 0;
+  font-size: 20px;
+  letter-spacing: .24em;
+}
+
+#loading p {
+  max-width: 340px;
+  margin: 0;
+  color: #9eafbf;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+#progress {
+  width: min(280px,75vw);
+  height: 3px;
+  border-radius: 5px;
+  background: #ffffff18;
+  overflow: hidden;
+}
+
+#bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg,#4db9df,#c2f6ff);
+  transition: width .2s;
+}
+
+#error {
+  display: none;
+  color: #ffb8b8;
+  font-size: 12px;
+  line-height: 1.5;
+  max-width: 360px;
+}
+
+#rotate {
+  display: none;
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  background: #080b10;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+  padding: 30px;
+}
+
+#rotate .phone {
+  font-size: 42px;
+  transform: rotate(90deg);
+}
+
+#rotate p {
+  color: #b6c4d2;
+  font-size: 14px;
+}
+
+@media (orientation: portrait) {
+  #rotate { display: flex; }
+}
+
+@media (orientation: landscape) {
+  #rotate { display: none; }
+}
+
+@media (max-height:430px) {
+  #stickBase {
+    width: 94px;
+    height: 94px;
+    left: 20px;
+    bottom: 15px;
+  }
+
+  #stick {
+    width: 44px;
+    height: 44px;
+    margin: -22px;
+  }
+
+  #run { bottom: 76px; }
+
+  .action { bottom: 14px; }
+
+  #lookHint { bottom: 18px; }
+}
+</style>
 </head>
+
 <body>
-<div id="game">
-  <canvas id="canvas"></canvas>
 
-  <div id="hud">
-    <div class="hud-top">
-      <div class="hud-block">
-        <div class="hud-label">ПРОБЕГ</div>
-        <div id="dist" class="hud-value">0 м</div>
-      </div>
-      <div class="hud-block right">
-        <div class="hud-label">СКОРОСТЬ</div>
-        <div id="speed" class="hud-value">0 км/ч</div>
-      </div>
+<canvas id="game"></canvas>
+
+<div id="vignette"></div>
+
+<div id="topbar">
+  <div class="brand">
+    <i class="dot"></i>
+    <div>
+      <strong>ROOM 01</strong><br>
+      <span>IMMERSIVE EXPERIENCE</span>
     </div>
-    <div id="progress-wrap">
-      <div id="progress-fill"></div>
-      <div id="camp-marker">⛺</div>
-    </div>
-    <div id="camp" class="hud-sub">До привала: 1000 м</div>
   </div>
+  <div id="status">ЗАГРУЗКА СЦЕНЫ</div>
+</div>
 
-  <div id="controls">
-    <div class="ctrl-group left">
-      <button id="btn-left" class="ctrl small">◀</button>
-    </div>
-    <div class="ctrl-group center">
-      <button id="btn-brake" class="ctrl brake">ТОРМОЗ</button>
-      <button id="btn-gas" class="ctrl gas">ГАЗ</button>
-    </div>
-    <div class="ctrl-group right">
-      <button id="btn-right" class="ctrl small">▶</button>
-    </div>
+<div id="controls">
+  <div id="centerDot"></div>
+  <div id="stickBase">
+    <div id="stick"></div>
+  </div>
+  <button class="action" id="run">БЕГ</button>
+  <div id="lookHint">
+    Проведи пальцем справа, чтобы осмотреться
   </div>
 </div>
-<script src="game.js"></script>
+
+<div id="loading">
+  <div class="loaderMark"></div>
+  <h1>ROOM 01</h1>
+  <p id="loadText">Подготавливаем твою реальную локацию…</p>
+  <div id="progress">
+    <div id="bar"></div>
+  </div>
+  <div id="error"></div>
+</div>
+
+<div id="rotate">
+  <div class="phone">▰</div>
+  <strong>ПОВЕРНИ ТЕЛЕФОН</strong>
+  <p>Эта игра создана для горизонтального режима.</p>
+</div>
+
+<script type="module">
+
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+import { GLTFLoader } from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+
+const canvas = document.querySelector('#game');
+const statusEl = document.querySelector('#status');
+const loading = document.querySelector('#loading');
+const loadText = document.querySelector('#loadText');
+const bar = document.querySelector('#bar');
+const errorEl = document.querySelector('#error');
+
+// РЕНДЕРЕР
+
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  alpha: false,
+  powerPreference: 'high-performance'
+});
+
+renderer.setPixelRatio(
+  Math.min(window.devicePixelRatio || 1, 1.65)
+);
+
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+
+// СЦЕНА
+
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(0x111923);
+scene.fog = new THREE.Fog(0x111923,9,24);
+
+// КАМЕРА
+
+const camera = new THREE.PerspectiveCamera(
+  76,
+  window.innerWidth/window.innerHeight,
+  0.035,
+  70
+);
+
+camera.rotation.order = 'YXZ';
+
+// ОСВЕЩЕНИЕ
+
+scene.add(
+  new THREE.HemisphereLight(
+    0xc9e7ff,
+    0x332b25,
+    1.25
+  )
+);
+
+const key = new THREE.DirectionalLight(
+  0xffe6ca,
+  1.15
+);
+
+key.position.set(-3,7,4);
+scene.add(key);
+
+const fill = new THREE.PointLight(
+  0x91dfff,
+  0.35,
+  10
+);
+
+fill.position.set(1,1.7,-2);
+scene.add(fill);
+
+// МОДЕЛЬ КОМНАТЫ
+
+const world = new THREE.Group();
+scene.add(world);
+
+const colliders = [];
+
+const raycaster = new THREE.Raycaster();
+raycaster.far = 0.42;
+
+let floorY = -1.45;
+let eyeY = 0.12;
+
+let yaw = 0;
+let pitch = 0;
+
+let moveX = 0;
+let moveY = 0;
+let running = false;
+let ready = false;
+
+const clock = new THREE.Clock();
+
+// ОШИБКИ ЗАГРУЗКИ
+
+function showError(message) {
+  loadText.textContent =
+    'Не удалось загрузить 3D-комнату.';
+
+  errorEl.style.display = 'block';
+  errorEl.textContent =
+    message +
+    ' Проверь, что файл называется room.glb и лежит рядом с index.html в GitHub.';
+
+  document.querySelector('.loaderMark').style.display = 'none';
+  statusEl.textContent = 'ОШИБКА ЗАГРУЗКИ';
+}
+
+// ЗАГРУЗКА GLB
+
+const loader = new GLTFLoader();
+
+loader.load(
+  './room.glb',
+
+  (gltf) => {
+
+    const model = gltf.scene;
+
+    model.traverse((obj) => {
+
+      if (obj.isMesh) {
+
+        obj.frustumCulled = true;
+
+        if (obj.material) {
+
+          const mats = Array.isArray(obj.material)
+            ? obj.material
+            : [obj.material];
+
+          mats.forEach(m => {
+
+            m.side = THREE.DoubleSide;
+
+            if ('roughness' in m) {
+              m.roughness = Math.max(.78,m.roughness);
+            }
+
+          });
+        }
+
+        colliders.push(obj);
+      }
+    });
+
+    world.add(model);
+
+    const box = new THREE.Box3().setFromObject(model);
+
+    const size = box.getSize(new THREE.Vector3());
+
+    const center = box.getCenter(new THREE.Vector3());
+
+    // Примерное определение пола
+
+    floorY = box.min.y + 0.035;
+
+    eyeY = floorY + Math.min(
+      1.62,
+      size.y * 0.56
+    );
+
+    camera.position.set(
+      center.x,
+      eyeY,
+      center.z
+    );
+
+    camera.lookAt(
+      center.x,
+      eyeY,
+      center.z - 1
+    );
+
+    yaw = 0;
+    pitch = 0;
+
+    statusEl.textContent = 'СЦЕНА ГОТОВА';
+
+    bar.style.width = '100%';
+
+    loadText.textContent =
+      'Локация загружена. Приятного исследования.';
+
+    setTimeout(() => {
+      loading.classList.add('hidden');
+    },500);
+
+    ready = true;
+
+  },
+
+  (xhr) => {
+
+    if (xhr.total) {
+
+      const pct = Math.round(
+        xhr.loaded / xhr.total * 100
+      );
+
+      bar.style.width = pct + '%';
+
+      loadText.textContent =
+        'Загружаем 3D-локацию… ' + pct + '%';
+    }
+
+  },
+
+  (err) => {
+
+    console.error(err);
+
+    showError(
+      'Браузер не нашёл или не смог прочитать room.glb.'
+    );
+
+  }
+);
+
+// СТОЛКНОВЕНИЯ
+
+function collides(pos,direction) {
+
+  for (const h of [0.28,0.92,1.35]) {
+
+    const origin = new THREE.Vector3(
+      pos.x,
+      floorY + h,
+      pos.z
+    );
+
+    raycaster.set(origin,direction);
+
+    const hits = raycaster.intersectObjects(
+      colliders,
+      true
+    );
+
+    if (
+      hits.length &&
+      hits[0].distance < 0.29
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+// ДВИЖЕНИЕ ПЕРСОНАЖА
+
+function updateMovement(dt) {
+
+  if (!ready) return;
+
+  const forward = new THREE.Vector3(
+    -Math.sin(yaw),
+    0,
+    -Math.cos(yaw)
+  );
+
+  const right = new THREE.Vector3(
+    Math.cos(yaw),
+    0,
+    -Math.sin(yaw)
+  );
+
+  const wish = new THREE.Vector3()
+    .addScaledVector(forward,moveY)
+    .addScaledVector(right,moveX);
+
+  if (wish.lengthSq() > 1) {
+    wish.normalize();
+  }
+
+  if (wish.lengthSq() < 0.001) return;
+
+  const speed = running ? 2.45 : 1.45;
+
+  const distance = speed * dt;
+
+  const steps = Math.max(
+    1,
+    Math.ceil(distance / 0.075)
+  );
+
+  const step = wish.clone().multiplyScalar(
+    distance / steps
+  );
+
+  for (let i=0; i<steps; i++) {
+
+    const dir = step.clone().normalize();
+
+    if (!collides(camera.position,dir)) {
+
+      camera.position.x += step.x;
+      camera.position.z += step.z;
+
+    }
+  }
+
+  camera.position.y = eyeY;
+}
+
+// ПОВОРОТ КАМЕРЫ
+
+function updateCamera() {
+
+  camera.rotation.set(
+    pitch,
+    yaw,
+    0,
+    'YXZ'
+  );
+
+}
+
+// ДЖОЙСТИК
+
+const base = document.querySelector('#stickBase');
+const stick = document.querySelector('#stick');
+
+let stickPointer = null;
+
+function setStick(e) {
+
+  const r = base.getBoundingClientRect();
+
+  const cx = r.left + r.width/2;
+  const cy = r.top + r.height/2;
+
+  let dx = e.clientX-cx;
+  let dy = e.clientY-cy;
+
+  const max = r.width*.34;
+
+  const len = Math.hypot(dx,dy);
+
+  if (len > max) {
+
+    dx *= max/len;
+    dy *= max/len;
+
+  }
+
+  stick.style.transform =
+    `translate(${dx}px,${dy}px)`;
+
+  moveX = dx/max;
+  moveY = -dy/max;
+
+}
+
+base.addEventListener('pointerdown',e => {
+
+  stickPointer = e.pointerId;
+
+  base.setPointerCapture(e.pointerId);
+
+  setStick(e);
+
+});
+
+base.addEventListener('pointermove',e => {
+
+  if (e.pointerId === stickPointer) {
+    setStick(e);
+  }
+
+});
+
+function releaseStick(e) {
+
+  if (e.pointerId !== stickPointer) return;
+
+  stickPointer = null;
+
+  moveX = 0;
+  moveY = 0;
+
+  stick.style.transform = 'translate(0,0)';
+
+}
+
+base.addEventListener('pointerup',releaseStick);
+base.addEventListener('pointercancel',releaseStick);
+
+// ОБЗОР КАМЕРЫ
+
+let lookPointer = null;
+let lastX = 0;
+let lastY = 0;
+
+canvas.addEventListener('pointerdown',e => {
+
+  if (
+    e.clientX < window.innerWidth*.38 ||
+    lookPointer !== null
+  ) return;
+
+  lookPointer = e.pointerId;
+
+  lastX = e.clientX;
+  lastY = e.clientY;
+
+  canvas.setPointerCapture(e.pointerId);
+
+});
+
+canvas.addEventListener('pointermove',e => {
+
+  if (e.pointerId !== lookPointer) return;
+
+  const dx = e.clientX-lastX;
+  const dy = e.clientY-lastY;
+
+  lastX = e.clientX;
+  lastY = e.clientY;
+
+  yaw -= dx*.0042;
+
+  pitch = THREE.MathUtils.clamp(
+    pitch-dy*.0035,
+    -1.15,
+    1.15
+  );
+
+  updateCamera();
+
+});
+
+function endLook(e) {
+
+  if (e.pointerId === lookPointer) {
+    lookPointer = null;
+  }
+
+}
+
+canvas.addEventListener('pointerup',endLook);
+canvas.addEventListener('pointercancel',endLook);
+
+// БЕГ
+
+const runBtn = document.querySelector('#run');
+
+runBtn.addEventListener('pointerdown',e => {
+
+  e.preventDefault();
+
+  running = true;
+
+  runBtn.classList.add('active');
+
+});
+
+[
+  'pointerup',
+  'pointercancel',
+  'pointerleave'
+].forEach(ev => {
+
+  runBtn.addEventListener(ev,() => {
+
+    running = false;
+
+    runBtn.classList.remove('active');
+
+  });
+
+});
+
+// ГОРИЗОНТАЛЬНАЯ ОРИЕНТАЦИЯ
+
+async function requestLandscape() {
+
+  try {
+
+    if (screen.orientation?.lock) {
+      await screen.orientation.lock('landscape');
+    }
+
+  } catch (_) {}
+
+}
+
+document.addEventListener(
+  'pointerdown',
+  requestLandscape,
+  { once:true }
+);
+
+document.addEventListener(
+  'touchmove',
+  e => e.preventDefault(),
+  { passive:false }
+);
+
+// ИГРОВОЙ ЦИКЛ
+
+function animate() {
+
+  requestAnimationFrame(animate);
+
+  const dt = Math.min(
+    clock.getDelta(),
+    0.04
+  );
+
+  updateMovement(dt);
+
+  renderer.render(scene,camera);
+
+}
+
+animate();
+
+// ИЗМЕНЕНИЕ РАЗМЕРА ЭКРАНА
+
+window.addEventListener('resize',() => {
+
+  camera.aspect =
+    window.innerWidth/window.innerHeight;
+
+  camera.updateProjectionMatrix();
+
+  renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio || 1,1.65)
+  );
+
+  renderer.setSize(
+    window.innerWidth,
+    window.innerHeight
+  );
+
+});
+
+</script>
 </body>
 </html>
